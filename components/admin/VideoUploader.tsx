@@ -52,29 +52,85 @@ function readDuration(file: File): Promise<number> {
   })
 }
 
-/** First frame of a local video as a JPG (≤720px wide), used as thumbnail and poster. */
-function makePoster(file: Blob): Promise<Blob> {
+/** Rejects if `p` hasn't settled within `ms`, so a stuck browser API can't hang the upload. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms)
+    p.then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
+  })
+}
+
+function canvasToJpeg(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<Blob> {
+  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('poster'))), 'image/jpeg', 0.8)
+  )
+}
+
+/**
+ * First frame decoded with WebCodecs (mediabunny), no <video> element involved. This is the
+ * reliable path on iPhone, where a hidden <video> often never loads its frames.
+ */
+async function posterWithDecoder(file: Blob): Promise<Blob> {
+  const mb = await import('mediabunny')
+  const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) throw new Error('undecodable')
+    const sink = new mb.CanvasSink(track, { width: Math.min(720, track.displayWidth) })
+    const start = await track.getFirstTimestamp()
+    const frame = await sink.getCanvas(start + 0.1) ?? await sink.getCanvas(start)
+    if (!frame) throw new Error('no frame')
+    return await canvasToJpeg(frame.canvas)
+  } finally {
+    input.dispose()
+  }
+}
+
+/** First frame of a local video as a JPG (≤720px wide) via a <video> element (fallback). */
+function posterWithVideoElement(file: Blob): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const el = document.createElement('video')
     const src = URL.createObjectURL(file)
-    const fail = () => { URL.revokeObjectURL(src); reject(new Error('unplayable')) }
+    let done = false
+    const finish = (b: Blob | null) => {
+      if (done) return
+      done = true
+      URL.revokeObjectURL(src)
+      el.removeAttribute('src')
+      el.load()
+      b ? resolve(b) : reject(new Error('unplayable'))
+    }
     el.muted = true
     el.playsInline = true
+    el.setAttribute('playsinline', '')
     el.preload = 'auto'
-    el.onerror = fail
-    el.onloadeddata = () => { el.currentTime = Math.min(0.1, (el.duration || 1) / 2) }
+    el.onerror = () => finish(null)
+    // iOS Safari often fires only loadedmetadata for a detached video; seeking is what makes
+    // it fetch a frame, so seek as soon as metadata is in rather than waiting for loadeddata.
+    el.onloadedmetadata = () => { el.currentTime = Math.min(0.1, (el.duration || 1) / 2) }
     el.onseeked = () => {
       const scale = Math.min(1, 720 / (el.videoWidth || 720))
       const canvas = document.createElement('canvas')
       canvas.width = Math.round((el.videoWidth || 720) * scale)
       canvas.height = Math.round((el.videoHeight || 900) * scale)
       const ctx = canvas.getContext('2d')
-      if (!ctx || !el.videoWidth) return fail()
+      if (!ctx || !el.videoWidth) return finish(null)
       ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
-      canvas.toBlob(b => { URL.revokeObjectURL(src); b ? resolve(b) : reject(new Error('poster')) }, 'image/jpeg', 0.8)
+      canvas.toBlob(finish, 'image/jpeg', 0.8)
     }
     el.src = src
+    el.load()
   })
+}
+
+async function makePoster(file: Blob): Promise<Blob> {
+  try {
+    return await withTimeout(posterWithDecoder(file), 20_000)
+  } catch (e) {
+    console.warn('Poster via decoder failed, trying <video>:', e)
+  }
+  return withTimeout(posterWithVideoElement(file), 15_000)
 }
 
 function putFile(url: string, body: Blob, contentType: string, onProgress?: (p: number) => void): Promise<void> {
