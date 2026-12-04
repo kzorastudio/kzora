@@ -92,14 +92,25 @@ export function ReceiptBody({ o, compact }: { o: OrderFull; compact: boolean }) 
   const isElectro = isElectroOrder(o)
   const shippingNames = useShippingNames()
   const { cur, sub, ship, discount, isAleppo, orderTotal, isPrepaid, amountToCollect } = computeTotals(o)
-  // "الشحن مجاني" only for orders whose products cost nothing (e.g. an exchange)
-  // AND whose shipping fee was set to 0. Normal orders print exactly as before.
-  // A 0 fee that is "تتحدد مع البائع", or office pickup, is not free shipping.
-  const freeShipping =
-    Math.max(0, sub - discount) === 0 &&
-    ship === 0 &&
+  // "الشحن مجاني" for orders whose products cost nothing (e.g. an exchange)
+  // AND whose shipping fee was set to 0. A 0 fee that is "تتحدد مع البائع",
+  // or office pickup, is not free shipping.
+  // Also for Sham Cash orders placed on the website: checkout tells the customer to
+  // transfer the full total, which already includes the shipping fee, so the
+  // courier must not charge shipping again. Excluded: a fee still "to be agreed
+  // with the seller" (not in the transfer), office pickup, and staff-entered
+  // orders (the transferred amount there is whatever staff agreed by hand).
+  const prepaidShipping =
+    o.payment_method === 'sham_cash' &&
+    !o.created_by_admin_id &&
     !o.shipping_fee_determined &&
     o.shipping_company !== PICKUP_SLUG
+  const freeShipping =
+    prepaidShipping ||
+    (Math.max(0, sub - discount) === 0 &&
+      ship === 0 &&
+      !o.shipping_fee_determined &&
+      o.shipping_company !== PICKUP_SLUG)
   const totalPieces = (o.items || []).reduce((n, it) => n + (it.quantity || 0), 0)
 
   // Base sizes for the thermal label. The auto-fit scaler adjusts from here.
