@@ -42,7 +42,7 @@ async function getDashboardStats() {
     supabaseAdmin.from('products').select('id', { count: 'exact', head: true }).in('stock_status', ['low_stock', 'out_of_stock']),
     // Fetch all orders to compute timeframes in-memory (paginated to bypass the 1000-row cap)
     fetchAllRows((from, to) =>
-      supabaseAdmin.from('orders').select('total_syp, total_usd, status, created_at').order('created_at', { ascending: false }).range(from, to)
+      supabaseAdmin.from('orders').select('total_syp, total_usd, shipping_fee_syp, shipping_fee_usd, status, created_at').order('created_at', { ascending: false }).range(from, to)
     ),
     // Fetch last 30 days visits (paginated — PostgREST caps responses at 1000 rows, so
     // `.limit(100000)` alone silently truncated the real visit count)
@@ -65,6 +65,10 @@ async function getDashboardStats() {
   const unique7d = new Set(last7dVisits.map(v => v.session_id)).size
   const unique30d = new Set(last30dVisits.map(v => v.session_id)).size
 
+  // Sales figures exclude shipping fees (goods value only)
+  const netSyp = (o: any) => Math.max(0, Number(o.total_syp) - Number(o.shipping_fee_syp || 0))
+  const netUsd = (o: any) => Math.max(0, Number(o.total_usd) - Number(o.shipping_fee_usd || 0))
+
   // Helper to compute period sales & orders count
   const getPeriodStats = (since: string | null) => {
     const ordersFiltered = since 
@@ -74,8 +78,8 @@ async function getDashboardStats() {
     // We filter for active/delivered/pending. We exclude cancelled/failed orders.
     const activeOrders = ordersFiltered.filter(o => o.status !== 'cancelled' && o.status !== 'failed')
 
-    const syp = activeOrders.reduce((sum, o) => sum + Number(o.total_syp), 0)
-    const usd = activeOrders.reduce((sum, o) => sum + Number(o.total_usd), 0)
+    const syp = activeOrders.reduce((sum, o) => sum + netSyp(o), 0)
+    const usd = activeOrders.reduce((sum, o) => sum + netUsd(o), 0)
 
     return {
       syp,
@@ -90,8 +94,8 @@ async function getDashboardStats() {
   const allTimeStats = getPeriodStats(null)
 
   // Calculate overall delivered revenue
-  const totalRevenueSYP = allOrders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + Number(o.total_syp), 0)
-  const totalRevenueUSD = allOrders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + Number(o.total_usd), 0)
+  const totalRevenueSYP = allOrders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + netSyp(o), 0)
+  const totalRevenueUSD = allOrders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + netUsd(o), 0)
 
   return {
     totalProducts: totalProducts ?? 0,

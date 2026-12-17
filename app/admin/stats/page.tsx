@@ -25,7 +25,7 @@ export default async function AdminStatsPage() {
     fetchAllRows((from, to) =>
       supabaseAdmin
         .from('orders')
-        .select('id, total_syp, total_usd, currency_used, status, customer_governorate, created_at')
+        .select('id, total_syp, total_usd, shipping_fee_syp, shipping_fee_usd, currency_used, status, customer_governorate, created_at')
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
@@ -64,11 +64,26 @@ export default async function AdminStatsPage() {
     )
   ])
 
+  // Sales figures show the value of goods only: shipping fees are taken out of
+  // every order total.
+  const ordersNet = orders.map(o => ({
+    ...o,
+    total_syp: Math.max(0, Number(o.total_syp) - Number(o.shipping_fee_syp || 0)),
+    total_usd: Math.max(0, Number(o.total_usd) - Number(o.shipping_fee_usd || 0)),
+  }))
+
+  // A piece entered at price 0 is an exchange/replacement (staff orders), not a sale:
+  // leave it out of "pieces sold" and the top-products ranking. Real catalogue prices
+  // are always > 0 in both currencies, so either price being 0 marks an exchange.
+  const soldItems = orderItems.filter(
+    it => Number(it.unit_price_syp) > 0 && Number(it.unit_price_usd) > 0
+  )
+
   return (
     <div className="flex flex-col min-h-screen bg-surface w-full max-w-full overflow-x-hidden" dir="rtl">
       <StatsDashboard 
-        initialOrders={orders} 
-        initialOrderItems={orderItems} 
+        initialOrders={ordersNet} 
+        initialOrderItems={soldItems} 
         initialVariants={variants} 
         initialProducts={products} 
         initialVisits={visits}
