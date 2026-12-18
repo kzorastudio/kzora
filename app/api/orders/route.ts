@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
+import { autoDeliverShippedOrders } from '@/lib/autoDeliver'
+import { shamCashDiscountSyp, toUsdAtOrderRatio, orderConsentText, consentAppliesTo } from '@/lib/orderExtras'
 import { supabaseAdminLive as supabaseAdmin, areCouponsEnabled } from '@/lib/supabase'
 import type { CreateOrderPayload } from '@/types'
 import { revalidatePath } from 'next/cache'
@@ -22,6 +24,9 @@ export async function GET(request: NextRequest) {
     const auth = await authorizeAnyAdmin(request)
     if ('response' in auth) return auth.response
     const { session } = auth
+
+    // Housekeeping: shipped orders past AUTO_DELIVER_DAYS become «تم التسليم».
+    if (!isOwnOrdersOnly(session.role)) await autoDeliverShippedOrders()
 
     const { searchParams } = new URL(request.url)
     const page   = parseInt(searchParams.get('page')   || '1',  10)
@@ -300,6 +305,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'الاستلام من المكتب غير متاح حالياً، يرجى اختيار طريقة أخرى' }, { status: 400 })
     }
 
+    // Mandatory pre-order acknowledgement (store owner can switch it off / reword it).
+    // The text saved on the order is the server's current text, never the client's.
+    const consentText = consentAppliesTo(delivery_type) ? orderConsentText(settings) : null
+    if (consentText && body.consent_accepted !== true) {
+      return NextResponse.json({ error: 'يرجى الموافقة على شروط الاستلام قبل إتمام الطلب' }, { status: 400 })
+    }
+
 
     // ── Step 6: Coupon validation (NOT increment yet) ─────────────────────────
     let discountSyp = 0
@@ -444,9 +456,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const finalDiscountSyp = discountSyp + loyaltyDiscountSyp + multiItemDiscountSyp
+    // ── Sham Cash prepayment discount (amount set by the store owner) ────────
+    const shamCashDiscSyp = shamCashDiscountSyp(settings, payment_method, {
+      coupon:  discountSyp > 0,
+      loyalty: loyaltyDiscountSyp > 0,
+      multi:   multiItemDiscountSyp > 0,
+    })
+    const shamCashDiscUsd = toUsdAtOrderRatio(shamCashDiscSyp, subtotalSyp, subtotalUsd)
+
+    const finalDiscountSyp = discountSyp + loyaltyDiscountSyp + multiItemDiscountSyp + shamCashDiscSyp
     const finalDiscountUsd = parseFloat(
-      (discountUsd + loyaltyDiscountUsd + multiItemDiscountUsd).toFixed(2)
+      (discountUsd + loyaltyDiscountUsd + multiItemDiscountUsd + shamCashDiscUsd).toFixed(2)
     )
     const totalSyp = Math.max(0, subtotalSyp - finalDiscountSyp + shipping_fee_syp)
     const totalUsd = Math.max(0, parseFloat((subtotalUsd - finalDiscountUsd + shipping_fee_usd).toFixed(2)))
@@ -483,6 +503,16 @@ export async function POST(request: NextRequest) {
         currency_used:           currency_used || 'SYP',
         status:                  'pending',
         notes:                   notes || null,
+        // Optional columns: only written when in use, so orders keep working
+        // before supabase/add_sham_cash_discount_and_consent.sql has run.
+        ...(shamCashDiscSyp > 0 ? {
+          sham_cash_discount_syp: shamCashDiscSyp,
+          sham_cash_discount_usd: shamCashDiscUsd,
+        } : {}),
+        ...(consentText ? {
+          consent_text:        consentText,
+          consent_accepted_at: new Date().toISOString(),
+        } : {}),
       })
       .select()
       .single()

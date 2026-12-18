@@ -112,7 +112,8 @@ export default function DashboardOverview({ stats, showRevenue = true }: Dashboa
         </div>
         )}
 
-        {/* KPI 2: Order Count */}
+        {/* KPI 2: Order Count — a sales figure, so only for roles that see revenue */}
+        {showRevenue && (
         <div className="bg-white rounded-3xl p-3 sm:p-5 border border-outline-variant/10 shadow-ambient flex flex-col justify-between group hover:border-[#785600]/20 transition-all duration-300">
           <div className="flex flex-col gap-1 mb-2 sm:mb-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-[8px] sm:text-[10px] font-arabic font-bold text-secondary uppercase tracking-wider truncate">الطلبات المستلمة</span>
@@ -131,6 +132,7 @@ export default function DashboardOverview({ stats, showRevenue = true }: Dashboa
             حالة الطلبات نشطة/مستلمة
           </div>
         </div>
+        )}
 
         {/* KPI 3: Unique Visitors */}
         <div className="bg-white rounded-3xl p-3 sm:p-5 border border-outline-variant/10 shadow-ambient flex flex-col justify-between group hover:border-[#785600]/20 transition-all duration-300">

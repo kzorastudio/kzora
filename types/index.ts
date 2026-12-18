@@ -137,6 +137,12 @@ export interface Order {
   status: OrderStatus
   loyalty_discount_syp: number
   loyalty_discount_usd: number
+  /** Sham Cash prepayment discount (also counted inside discount_amount_*). Absent before the migration. */
+  sham_cash_discount_syp?: number | null
+  sham_cash_discount_usd?: number | null
+  /** The pre-order acknowledgement the customer ticked, and when. */
+  consent_text?: string | null
+  consent_accepted_at?: string | null
   notes: string | null
   // Staff orders & bulk printing
   created_by_admin_id: string | null
@@ -312,6 +318,16 @@ export interface HomepageSettings {
   sham_cash_instructions: string | null
   /** Store-wide switch for discount codes; missing (column not added yet) means on. */
   coupons_enabled?: boolean
+  /** Sham Cash discount, set by the store owner (SYP, once per order). */
+  sham_cash_discount_enabled?: boolean
+  sham_cash_discount_syp?: number
+  sham_cash_stack_coupon?: boolean
+  sham_cash_stack_loyalty?: boolean
+  sham_cash_stack_multi?: boolean
+  sham_cash_for_refused?: boolean
+  /** Mandatory acknowledgement shown before placing a shipped order. */
+  order_consent_enabled?: boolean
+  order_consent_text?: string
   // Legacy fields (no longer used — discount is now per-product)
   discount_multi_items_enabled?: boolean
   discount_2_items_syp?: number
@@ -461,6 +477,8 @@ export interface CreateOrderPayload {
   /** معرّفات فيس بوك من المتصفح — احتياط إن لم تصل الكوكيز مع الطلب */
   fbp?: string
   fbc?: string
+  /** The customer ticked the pre-order acknowledgement (required when it is on). */
+  consent_accepted?: boolean
 }
 
 export interface CouponValidationResult {

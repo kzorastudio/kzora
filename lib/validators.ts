@@ -36,6 +36,10 @@ export const checkoutSchema = z.object({
   payment_method: z.enum(['cod', 'sham_cash']).default('cod'),
   payment_transaction_id: z.string().optional(),
   notes: z.string().max(300, 'الملاحظات طويلة جداً').optional(),
+  // Pre-order acknowledgement: consent_required is set by the form from the
+  // store settings; the server re-checks it independently.
+  consent_required: z.boolean().optional(),
+  consent_accepted: z.boolean().optional(),
 }).refine(
   (data) => {
     // Delivery mode: address is required
@@ -95,6 +99,12 @@ export const checkoutSchema = z.object({
     message: 'يرجى إدخال رقم/رمز عملية التحويل',
     path: ['payment_transaction_id'],
   }
+).refine(
+  (data) => !(data.consent_required && data.delivery_type === 'shipping') || data.consent_accepted === true,
+  {
+    message: 'يرجى الموافقة على هذه الشروط لإتمام الطلب',
+    path: ['consent_accepted'],
+  }
 )
 
 export type CheckoutFormData = z.infer<typeof checkoutSchema>
@@ -144,7 +154,8 @@ export const productSchema = z.object({
   variants: z.array(z.object({
     color: z.string(),
     size: z.number(),
-    quantity: z.number().int().min(0, 'الكمية لا يمكن أن تكون سالبة').default(0),
+    // May be below zero: a confirmed reservation for pieces not in stock yet (the shortage).
+    quantity: z.number().int('الكمية يجب أن تكون رقماً صحيحاً').default(0),
   })).optional().default([]),
   multi_discount_enabled: z.boolean().default(false),
   multi_discount_2_items_syp: z.number().int().min(0).default(0),

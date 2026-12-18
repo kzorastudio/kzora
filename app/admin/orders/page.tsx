@@ -83,6 +83,8 @@ function SourceMultiSelect({
   )
 }
 
+const FILTERS_STORAGE_KEY = 'kzora:admin-orders-filters'
+
 export default function OrdersPage() {
   const { data: session } = useSession()
   const isSuperAdmin = can(session?.user?.role, 'print_orders')
@@ -131,9 +133,44 @@ export default function OrdersPage() {
     }
   }, [])
 
+  // Keep the filters and page when the admin opens an order and comes back:
+  // restored once from sessionStorage on mount, then saved on every change.
+  const [filtersRestored, setFiltersRestored] = useState(false)
   useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(FILTERS_STORAGE_KEY) ?? 'null')
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.status === 'string')  setStatusFilter(saved.status)
+        if (typeof saved.printed === 'string') setPrintedFilter(saved.printed)
+        if (Array.isArray(saved.source))       setSourceValues(saved.source.filter((v: unknown) => typeof v === 'string'))
+        if (typeof saved.company === 'string') setCompanyFilter(saved.company)
+        if (typeof saved.from === 'string')    setFromDate(saved.from)
+        if (typeof saved.to === 'string')      setToDate(saved.to)
+        if (typeof saved.search === 'string')  { setSearch(saved.search); setSearchInput(saved.search) }
+        if (Number.isInteger(saved.page) && saved.page > 0) setPage(saved.page)
+      }
+    } catch {
+      // Corrupt or unavailable storage: start with empty filters.
+    }
+    setFiltersRestored(true)
+  }, [])
+
+  useEffect(() => {
+    if (!filtersRestored) return
+    try {
+      sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({
+        status: statusFilter, printed: printedFilter, source: sourceValues, company: companyFilter,
+        from: fromDate, to: toDate, search, page,
+      }))
+    } catch {
+      // Storage full or blocked: filters just won't survive navigation.
+    }
+  }, [filtersRestored, statusFilter, printedFilter, sourceValues, companyFilter, fromDate, toDate, search, page])
+
+  useEffect(() => {
+    if (!filtersRestored) return
     fetchOrders(page, statusFilter, search, printedFilter, sourceFilter, companyFilter, dateRange)
-  }, [fetchOrders, page, statusFilter, search, printedFilter, sourceFilter, companyFilter, dateRange])
+  }, [filtersRestored, fetchOrders, page, statusFilter, search, printedFilter, sourceFilter, companyFilter, dateRange])
 
   // Load employees for the source filter (super_admin only)
   useEffect(() => {

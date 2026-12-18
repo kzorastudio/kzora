@@ -1,5 +1,6 @@
 'use client'
 
+import { DEFAULT_ORDER_CONSENT_TEXT } from '@/lib/orderExtras'
 import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '@/components/admin/AdminHeader'
 import SlideManager from './SlideManager'
@@ -110,6 +111,9 @@ export default function HomepagePage() {
   const [categories, setCategories] = useState<Category[]>([])
   // The pickup columns exist only after supabase/add_pickup_option.sql has run
   const pickupReady = 'pickup_enabled' in settings
+  // Sham Cash discount + order consent columns exist only after
+  // supabase/add_sham_cash_discount_and_consent.sql has run
+  const extrasReady = 'sham_cash_discount_enabled' in settings && 'order_consent_enabled' in settings && 'sham_cash_stack_coupon' in settings
 
   const fetchSettings = useCallback(async () => {
     setLoading(true)
@@ -558,6 +562,110 @@ export default function HomepagePage() {
               )}
               {!settings.sham_cash_enabled && (
                 <p className="text-xs font-arabic text-secondary/60">خيار الدفع عبر شام كاش معطل حالياً للزبائن.</p>
+              )}
+
+              {/* Sham Cash discount */}
+              <div className="mt-6 p-6 rounded-3xl bg-[#785600]/5 border border-[#785600]/15 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-arabic font-bold text-on-surface">حسم الدفع بشام كاش</p>
+                    <p className="text-xs font-arabic text-secondary mt-1 leading-relaxed">
+                      مبلغ يُخصم مرة واحدة من الطلب كله عندما يختار الزبون الدفع بشام كاش، ويظهر له قبل الاختيار وفي ملخص الطلب والإيصال. يُجمع مع باقي الحسومات.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.sham_cash_discount_enabled === true}
+                    disabled={!extrasReady}
+                    onClick={() => { setSettings({ ...settings, sham_cash_discount_enabled: !settings.sham_cash_discount_enabled }); setDirty(true) }}
+                    className={`relative shrink-0 w-12 h-7 rounded-full transition-colors disabled:opacity-40 ${settings.sham_cash_discount_enabled ? 'bg-[#785600]' : 'bg-outline-variant/60'}`}
+                  >
+                    <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${settings.sham_cash_discount_enabled ? 'right-6' : 'right-1'}`} />
+                  </button>
+                </div>
+                {!extrasReady ? (
+                  <p className="text-[11px] font-arabic text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+                    هذا الخيار يحتاج تشغيل ملف <span dir="ltr">supabase/add_sham_cash_discount_and_consent.sql</span> مرة واحدة في Supabase قبل استخدامه.
+                  </p>
+                ) : (
+                  <div className="space-y-1 max-w-xs">
+                    <label htmlFor="sham-discount" className="text-[11px] font-arabic text-secondary">مبلغ الحسم (ل.س)</label>
+                    <input
+                      id="sham-discount"
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={settings.sham_cash_discount_syp ?? 0}
+                      onChange={(e) => { setSettings({ ...settings, sham_cash_discount_syp: Math.max(0, parseInt(e.target.value) || 0) }); setDirty(true) }}
+                      className="w-full px-4 py-3 rounded-2xl bg-surface-container border border-outline-variant/40 text-sm font-body focus:border-[#785600] outline-none transition-all"
+                    />
+                    {!settings.sham_cash_enabled && settings.sham_cash_discount_enabled && (
+                      <p className="text-[11px] font-arabic text-amber-800">الحسم لن يظهر لأن الدفع بشام كاش معطل.</p>
+                    )}
+                    <div className="pt-3 space-y-2">
+                      <p className="text-[11px] font-arabic text-secondary">يُجمع حسم شام كاش مع:</p>
+                      {([
+                        ['sham_cash_stack_coupon', 'الكوبون'],
+                        ['sham_cash_stack_loyalty', 'حسم الولاء'],
+                        ['sham_cash_stack_multi', 'حسم القطع المتعددة'],
+                      ] as const).map(([key, label]) => (
+                        <label key={key} className="flex items-center gap-2 text-sm font-arabic text-on-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 accent-[#785600]"
+                            checked={settings[key] !== false}
+                            onChange={(e) => { setSettings({ ...settings, [key]: e.target.checked }); setDirty(true) }}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                      <p className="text-[11px] font-arabic text-secondary leading-relaxed">إذا أزلت العلامة: الزبون يأخذ الحسم الآخر فقط، ويُكتب له تحت شام كاش أن الحسم لا يُجمع معه.</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* الموافقة قبل إتمام الطلب */}
+            <section className="bg-surface-container-lowest rounded-3xl shadow-ambient p-6 border border-outline-variant/20">
+              <div className="flex items-start justify-between gap-4 mb-4">
+                <div>
+                  <h2 className="text-base font-arabic font-bold text-on-surface flex items-center gap-2">
+                    <span className="w-1.5 h-6 bg-[#785600] rounded-full" />
+                    الموافقة قبل إتمام الطلب
+                  </h2>
+                  <p className="text-xs font-arabic text-secondary mt-2 leading-relaxed">
+                    مربع يجب أن يعلّم عليه الزبون قبل إتمام الطلب (للطلبات المشحونة مع شركة شحن فقط). يُحفظ مع كل طلب النص الذي وافق عليه الزبون ووقت الموافقة.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.order_consent_enabled === true}
+                  disabled={!extrasReady}
+                  onClick={() => { setSettings({ ...settings, order_consent_enabled: !settings.order_consent_enabled }); setDirty(true) }}
+                  className={`relative shrink-0 w-12 h-7 rounded-full transition-colors disabled:opacity-40 ${settings.order_consent_enabled ? 'bg-[#785600]' : 'bg-outline-variant/60'}`}
+                >
+                  <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${settings.order_consent_enabled ? 'right-6' : 'right-1'}`} />
+                </button>
+              </div>
+              {!extrasReady ? (
+                <p className="text-[11px] font-arabic text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+                  هذا الخيار يحتاج تشغيل ملف <span dir="ltr">supabase/add_sham_cash_discount_and_consent.sql</span> مرة واحدة في Supabase قبل استخدامه.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  <label htmlFor="consent-text" className="text-[11px] font-arabic text-secondary">نص الموافقة كما يظهر للزبون</label>
+                  <textarea
+                    id="consent-text"
+                    value={settings.order_consent_text ?? ''}
+                    onChange={(e) => { setSettings({ ...settings, order_consent_text: e.target.value }); setDirty(true) }}
+                    placeholder={DEFAULT_ORDER_CONSENT_TEXT}
+                    className="w-full px-4 py-3 rounded-2xl bg-surface-container border border-outline-variant/40 text-sm font-arabic focus:border-[#785600] outline-none min-h-[100px] transition-all"
+                  />
+                  <p className="text-[11px] text-secondary/60 font-arabic">إذا تركته فارغاً يظهر النص الافتراضي المكتوب داخل المربع.</p>
+                </div>
               )}
             </section>
 

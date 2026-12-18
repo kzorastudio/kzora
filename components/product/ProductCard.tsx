@@ -7,7 +7,7 @@ import { ShoppingBag, X, Star, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
-import { formatCurrency, getDiscountPercent } from '@/lib/utils'
+import { formatCurrency, getDiscountPercent, visibleTags } from '@/lib/utils'
 import { optimizeCloudinaryUrl } from '@/lib/cloudinaryUrl'
 import { useCurrencyStore } from '@/store/currencyStore'
 import { useCartStore } from '@/store/cartStore'
@@ -222,7 +222,7 @@ export function ProductCard({ product, className, filterUnavailableLabel, forced
     [product, imageUrl, addItem, openCart, router, forcedColor]
   )
 
-  const priorityTag = product.tags?.find((t) => t === 'new' || t === 'best_seller' || t === 'on_sale')
+  const priorityTag = visibleTags(product.tags, product.created_at).find((t) => t === 'new' || t === 'best_seller' || t === 'on_sale')
 
   return (
     <motion.article

@@ -13,7 +13,7 @@ import CopyOrderButton from './CopyOrderButton'
 import { ORDER_STATUS_OPTIONS, ADMIN_ITEMS_PER_PAGE } from '@/lib/constants'
 import { formatDate, formatPrice, cn } from '@/lib/utils'
 import type { Order, OrderItem, OrderStatus, StaffOrderStat } from '@/types'
-import { isOwnOrdersOnly } from '@/lib/permissions'
+import { isOwnOrdersOnly, can } from '@/lib/permissions'
 
 type OrderWithItems = Order & { items?: OrderItem[] }
 
@@ -21,6 +21,8 @@ export default function StaffOrdersPage() {
   const router = useRouter()
   const { data: session } = useSession()
   const isEmployee = isOwnOrdersOnly(session?.user?.role)
+  // المسؤول sees the team's order counts but not sales amounts
+  const showSales = isEmployee || can(session?.user?.role, 'view_stats')
 
   const [orders, setOrders] = useState<OrderWithItems[]>([])
   const [stats, setStats] = useState<StaffOrderStat[]>([])
@@ -184,7 +186,7 @@ export default function StaffOrdersPage() {
             {selectedStat ? `إحصائيات: ${selectedStat.admin_name}` : 'الإحصائيات العامة'}
           </span>
         )}
-        {!isEmployee && selectedStat && (
+        {!isEmployee && selectedStat && showSales && (
           <button
             onClick={() => { setEmployeeFilter(''); setPage(1) }}
             className="text-xs font-arabic text-primary hover:underline"
@@ -226,7 +228,7 @@ export default function StaffOrdersPage() {
                   <th className="text-right py-2 px-2">الطلبات</th>
                   <th className="text-right py-2 px-2">مسلّمة</th>
                   <th className="text-right py-2 px-2">ملغية</th>
-                  <th className="text-right py-2 px-2">المبيعات (ل.س)</th>
+                  {showSales && <th className="text-right py-2 px-2">المبيعات (ل.س)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -243,7 +245,7 @@ export default function StaffOrdersPage() {
                     <td className="py-2 px-2 font-label text-on-surface">{s.total_orders}</td>
                     <td className="py-2 px-2 font-label text-green-600">{s.delivered_orders}</td>
                     <td className="py-2 px-2 font-label text-red-600">{s.cancelled_orders}</td>
-                    <td className="py-2 px-2 font-label text-on-surface">{s.total_sales_syp.toLocaleString()}</td>
+                    {showSales && <td className="py-2 px-2 font-label text-on-surface">{s.total_sales_syp.toLocaleString()}</td>}
                   </tr>
                 ))}
                 {storeStat && (
@@ -252,13 +254,13 @@ export default function StaffOrdersPage() {
                     <td className="py-2 px-2 font-label text-on-surface">{storeStat.total_orders}</td>
                     <td className="py-2 px-2 font-label text-green-600">{storeStat.delivered_orders}</td>
                     <td className="py-2 px-2 font-label text-red-600">{storeStat.cancelled_orders}</td>
-                    <td className="py-2 px-2 font-label text-on-surface">{storeStat.total_sales_syp.toLocaleString()}</td>
+                    {showSales && <td className="py-2 px-2 font-label text-on-surface">{storeStat.total_sales_syp.toLocaleString()}</td>}
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] font-arabic text-secondary">المبيعات = مجموع كل الطلبات غير الملغية خلال الفترة المختارة.</p>
+          {showSales && <p className="mt-2 text-[11px] font-arabic text-secondary">المبيعات = مجموع كل الطلبات غير الملغية خلال الفترة المختارة.</p>}
         </div>
       )}
 

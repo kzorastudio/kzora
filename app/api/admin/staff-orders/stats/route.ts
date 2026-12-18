@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
-import { isOwnOrdersOnly } from '@/lib/permissions'
+import { isOwnOrdersOnly, can } from '@/lib/permissions'
 import { supabaseAdminLive as supabaseAdmin, fetchAllRows } from '@/lib/supabase'
 import type { StaffOrderStat } from '@/types'
 
@@ -81,6 +81,14 @@ export async function GET(request: NextRequest) {
 
     // Orders placed by customers on the website (no staff creator) — shown to
     // super_admin as an extra row, kept out of `stats` so the totals stay staff-only.
+    // A role that sees everyone's orders but not the money (المسؤول) gets the
+    // counts per employee, without sales amounts and without the whole-store row.
+    const hideSales = !isOwnOrdersOnly(session.role) && !can(session.role, 'view_stats')
+    if (hideSales) {
+      for (const s of stats) { s.total_sales_syp = 0; s.total_sales_usd = 0 }
+      return NextResponse.json({ stats, store: null, sales_hidden: true })
+    }
+
     let store: StaffOrderStat | null = null
     if (!isOwnOrdersOnly(session.role)) {
       const storeOrders = await fetchAllRows((from, to) => {

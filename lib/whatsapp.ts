@@ -22,6 +22,8 @@ interface OrderForWhatsApp {
   loyaltyDiscountUsd?: number
   multiItemDiscountSyp?: number
   multiItemDiscountUsd?: number
+  shamCashDiscountSyp?: number
+  shamCashDiscountUsd?: number
   shippingFeeSyp?: number
   shippingFeeUsd?: number
   shippingFeeDetermined?: boolean
@@ -155,6 +157,13 @@ export function buildWhatsAppUrl(order: OrderForWhatsApp): string {
       ? formatPrice(order.multiItemDiscountSyp!, 'SYP')
       : formatPrice(order.multiItemDiscountUsd!, 'USD')
     lines.push(`${EMOJI.CELEBRATION} *حسم تعدد القطع:* -${multiDisc}`)
+  }
+
+  if (order.shamCashDiscountSyp || order.shamCashDiscountUsd) {
+    const shamDisc = currency === 'SYP'
+      ? formatPrice(order.shamCashDiscountSyp!, 'SYP')
+      : formatPrice(order.shamCashDiscountUsd!, 'USD')
+    lines.push(`${EMOJI.TAG} *حسم شام كاش:* -${shamDisc}`)
   }
 
   if (order.shippingFeeDetermined) {

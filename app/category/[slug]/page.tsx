@@ -1,5 +1,6 @@
 // ISR: regenerate every 5 minutes. Admin actions also call revalidatePath on changes.
 export const revalidate = 300
+import { visibleTags } from '@/lib/utils'
 import { notFound, permanentRedirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import Image from 'next/image'
@@ -68,7 +69,8 @@ async function getCategoryProducts(categoryId: string): Promise<ProductFull[]> {
     sizes: ((p.product_sizes as { size: number; is_available: boolean }[]) ?? []).sort(
       (a, b) => a.size - b.size
     ),
-    tags: ((p.product_tags as { tag: string }[]) ?? []).map((t) => t.tag),
+    // Customer-facing tags: an expired "new" tag is dropped (lib/utils visibleTags)
+    tags: visibleTags(((p.product_tags as { tag: string }[]) ?? []).map((t) => t.tag), p.created_at),
     category: Array.isArray(p.categories) ? p.categories[0] ?? null : p.categories ?? null,
     variants: p.product_variants ?? [],
   })) as ProductFull[]

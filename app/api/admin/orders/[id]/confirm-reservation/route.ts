@@ -8,13 +8,35 @@ import { revalidatePath } from 'next/cache'
 
 const norm = (s: string | null) => (s || '').trim()
 
+/** Adds `delta` to a variant's quantity with a compare-and-set retry; may go below zero. */
+async function adjustVariantQuantity(variantId: string, delta: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: cur } = await supabaseAdmin
+      .from('product_variants')
+      .select('quantity')
+      .eq('id', variantId)
+      .single()
+    if (!cur) return false
+    const current = cur.quantity ?? 0
+    const { data: updated } = await supabaseAdmin
+      .from('product_variants')
+      .update({ quantity: current + delta })
+      .eq('id', variantId)
+      .eq('quantity', current)
+      .select('id')
+    if (updated && updated.length > 0) return true
+  }
+  return false
+}
+
 // ─── POST /api/admin/orders/[id]/confirm-reservation ──────────────────────────────
 // Turns a ghost/reservation order into a real order:
 //  • re-checks current availability for every item (stock may have changed)
 //  • deducts the items' quantities from inventory (like a normal order)
 //  • flips is_reservation = false
-// If any item's size/color is unavailable or short on stock, nothing is changed and
-// a clear error is returned so the admin can restock first.
+// Pieces short on stock are still taken: the size goes below zero, which marks the
+// shortage to order from the supplier. Only a size/color that does not exist at all
+// stops the confirmation (nothing is changed then).
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const auth = await authorizeAnyAdmin(request)
@@ -79,13 +101,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           { status: 400 }
         )
       }
-      const available = v.quantity ?? 0
-      if (it.quantity > available) {
-        return NextResponse.json(
-          { error: `الكمية المطلوبة من "${label}" (${it.quantity}) تتجاوز المتاح (${available}) — أضِف للمخزون أولاً.` },
-          { status: 400 }
-        )
-      }
+      // No availability check: pieces that are not in stock are still taken, and
+      // the size goes below zero (e.g. 0 → -1). The negative number is the shortage
+      // the store has to order from the supplier (listed on the dashboard).
       deductions.push({
         variantId: v.id,
         quantity: it.quantity,
@@ -94,29 +112,24 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       })
     }
 
-    // ── Apply deductions atomically (prevents overselling on concurrent confirms) ─
-    // The pre-checks above give friendly per-item messages, but reserve_stock is the
-    // real guard: it re-checks and decrements in one all-or-nothing transaction.
+    // ── Apply deductions (all-or-nothing) ──────────────────────────────────────
+    // reserve_stock refuses to go below zero, so a reservation uses a
+    // compare-and-set loop instead: each write only lands if the quantity is still
+    // the one just read, so a customer order placed at the same moment is never
+    // overwritten. If any item cannot be written, the ones already taken are put back.
     const affectedProducts = new Set<string>()
-    if (deductions.length > 0) {
-      const reservePayload = deductions.map((d) => ({
-        variant_id: d.variantId,
-        quantity: d.quantity,
-        product_name: d.productName,
-      }))
-      const { error: reserveError } = await supabaseAdmin.rpc('reserve_stock', { p_items: reservePayload })
-      if (reserveError) {
-        const soldOutName = reserveError.message?.split('OUT_OF_STOCK:')[1]?.trim()
+    const applied: { variantId: string; quantity: number }[] = []
+    for (const d of deductions) {
+      const ok = await adjustVariantQuantity(d.variantId, -d.quantity)
+      if (!ok) {
+        for (const a of applied) await adjustVariantQuantity(a.variantId, a.quantity)
         return NextResponse.json(
-          {
-            error: soldOutName
-              ? `الكمية المتاحة من "${soldOutName}" لم تعد كافية — أضِف للمخزون ثم ثبّت الطلب.`
-              : 'الكمية لم تعد كافية. أضِف للمخزون ثم حاول مجدداً.',
-          },
+          { error: `تعذر تحديث مخزون "${d.productName}" — حاول مجدداً.` },
           { status: 409 }
         )
       }
-      deductions.forEach((d) => affectedProducts.add(d.productId))
+      applied.push({ variantId: d.variantId, quantity: d.quantity })
+      affectedProducts.add(d.productId)
     }
 
     // ── Re-evaluate stock_status for affected products ───────────────────────────

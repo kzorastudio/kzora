@@ -35,8 +35,15 @@ export function LoyaltyStatus({
     <div className={cn('p-4 rounded-xl border border-[#986D00]/20 bg-gradient-to-br from-[#986D00]/5 to-transparent', className)} dir="rtl">
       <div className="flex items-center justify-between mb-3">
         <h4 className="text-sm font-bold text-[#bfa15f] flex items-center gap-2">
-          <Gift size={16} />
-          نقاط الولاء
+          <a
+            href="/faq#loyalty"
+            target="_blank"
+            rel="noopener"
+            className="flex items-center gap-2 hover:underline underline-offset-4"
+          >
+            <Gift size={16} />
+            نقاط الولاء
+          </a>
         </h4>
         {hasDiscount && (
           <span className="text-xs font-bold bg-[#986D00]/10 text-[#bfa15f] px-2 py-0.5 rounded-full flex items-center gap-1">

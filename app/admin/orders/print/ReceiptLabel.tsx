@@ -291,6 +291,18 @@ export function ReceiptBody({ o, compact }: { o: OrderFull; compact: boolean }) 
             </span>
           </div>
         )}
+        {(() => {
+          // Part of the discount above, shown so the customer sees why they paid less.
+          const sham = (o.currency_used === 'USD' ? o.sham_cash_discount_usd : o.sham_cash_discount_syp) || 0
+          return sham > 0 ? (
+            <div className={`flex justify-between font-bold text-black ${s.rowLabel}`}>
+              <span>منه حسم شام كاش:</span>
+              <span>
+                - {sham.toLocaleString()} {cur}
+              </span>
+            </div>
+          ) : null
+        })()}
         {isAleppo && ship > 0 && (
           <div className={`flex justify-between font-bold text-black ${s.rowLabel}`}>
             <span>أجور التوصيل (حلب فقط):</span>

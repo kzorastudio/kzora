@@ -138,6 +138,14 @@ export async function PUT(request: NextRequest) {
       'pickup_fee_syp',
       'pickup_fee_usd',
       'pickup_location',
+      'sham_cash_discount_enabled',
+      'sham_cash_discount_syp',
+      'sham_cash_stack_coupon',
+      'sham_cash_stack_loyalty',
+      'sham_cash_stack_multi',
+      'sham_cash_for_refused',
+      'order_consent_enabled',
+      'order_consent_text',
     ]
 
     // The discount-code switch belongs to the store owner only. For anyone else the

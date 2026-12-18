@@ -178,7 +178,11 @@ export default async function FaqPage() {
         <section className="py-14 md:py-20 px-4 md:px-6">
           <div className="max-w-3xl mx-auto flex flex-col gap-12">
             {FAQ_GROUPS.map((group) => (
-              <div key={group.title}>
+              <div
+                key={group.title}
+                id={group.title === 'برنامج الولاء' ? 'loyalty' : undefined}
+                className="scroll-mt-40"
+              >
                 <h2 className="font-arabic text-xl md:text-2xl font-bold text-[#1A1A1A] mb-5">{group.title}</h2>
                 <div className="flex flex-col gap-3">
                   {group.items.map((item) => (

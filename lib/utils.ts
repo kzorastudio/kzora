@@ -180,12 +180,41 @@ export function getSyriaDateParts(dateInput: string | Date | number) {
   }
 }
 
-// Check if product is new (within 14 days)
-export function isNewProduct(createdAt: string): boolean {
-  const created = new Date(createdAt)
-  const now = new Date()
-  const diffDays = (now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24)
-  return diffDays <= 14
+// The "new" (وصل حديثاً) tag is set by hand in the admin, but it only shows for
+// NEW_TAG_DAYS after the product was added — then it disappears on its own.
+// The tag itself stays in the database (the admin still sees it ticked); it is
+// only hidden from customers: badges, and the "new arrivals" lists/filters.
+export const NEW_TAG_DAYS = 15
+
+export function isNewProduct(createdAt: string | null | undefined): boolean {
+  if (!createdAt) return false
+  const created = new Date(createdAt).getTime()
+  if (Number.isNaN(created)) return false
+  return (Date.now() - created) / (1000 * 60 * 60 * 24) <= NEW_TAG_DAYS
+}
+
+/** Tags as customers should see them: drops an expired "new" tag. */
+export function visibleTags<T extends string>(tags: T[] | null | undefined, createdAt: string | null | undefined): T[] {
+  return (tags ?? []).filter((t) => t !== 'new' || isNewProduct(createdAt))
+}
+
+/** Product ids carrying any of `tags`, ignoring "new" tags that have expired. */
+export async function productIdsForTags(
+  client: { from: (table: string) => any },
+  tags: string[],
+): Promise<string[]> {
+  if (tags.length === 0) return []
+  const { data } = await client
+    .from('product_tags')
+    .select('product_id, tag, products(created_at)')
+    .in('tag', tags)
+  const ids = new Set<string>()
+  for (const row of (data ?? []) as { product_id: string; tag: string; products: { created_at: string } | { created_at: string }[] | null }[]) {
+    const product = Array.isArray(row.products) ? row.products[0] : row.products
+    if (row.tag === 'new' && !isNewProduct(product?.created_at)) continue
+    ids.add(row.product_id)
+  }
+  return Array.from(ids)
 }
 
 const ARABIC_TO_ENGLISH: Record<string, string> = {

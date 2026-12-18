@@ -118,6 +118,19 @@ async function getDashboardStats() {
   }
 }
 
+type ShortageRow = { id: string; color: string | null; size: number | null; quantity: number; product: { id: string; name: string } | null }
+
+/** Sizes below zero: pieces promised to confirmed reservations that are not in stock yet. */
+async function getShortages(): Promise<ShortageRow[]> {
+  const { data } = await supabaseAdmin
+    .from('product_variants')
+    .select('id, color, size, quantity, product:products(id, name)')
+    .lt('quantity', 0)
+    .order('quantity', { ascending: true })
+    .limit(100)
+  return ((data ?? []) as any[]).map((r) => ({ ...r, product: Array.isArray(r.product) ? r.product[0] ?? null : r.product }))
+}
+
 async function getRecentOrders(): Promise<Order[]> {
   const { data } = await supabaseAdmin
     .from('orders')
@@ -138,10 +151,30 @@ export default async function AdminDashboardPage() {
   // without being allowed to see how much money the store makes.
   const showRevenue = can(role, 'view_stats')
 
-  const [stats, recentOrders] = await Promise.all([
+  const [fullStats, recentOrders, shortages] = await Promise.all([
     getDashboardStats(),
     getRecentOrders(),
+    getShortages(),
   ])
+
+  // Sales figures never leave the server for a role that may not see them —
+  // the overview is a client component, so hiding them in JSX alone would still
+  // ship the numbers in the page payload.
+  const hideSales = <T extends { syp?: number; usd?: number; count?: number }>(p: T): T =>
+    ({ ...p, syp: 0, usd: 0, count: 0 })
+  const stats = showRevenue ? fullStats : {
+    ...fullStats,
+    totalOrders: 0,
+    deliveredOrders: 0,
+    confirmedOrders: 0,
+    revenue: { totalSYP: 0, totalUSD: 0 },
+    periods: {
+      today:   hideSales(fullStats.periods.today),
+      last7d:  hideSales(fullStats.periods.last7d),
+      last30d: hideSales(fullStats.periods.last30d),
+      allTime: hideSales(fullStats.periods.allTime),
+    },
+  }
 
   return (
     <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-hidden" dir="rtl">
@@ -214,20 +247,22 @@ export default async function AdminDashboardPage() {
         </div>
 
         {/* Stats grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className={cn('grid grid-cols-1 sm:grid-cols-2 gap-6', showRevenue ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
           <StatsCard
             title="إجمالي المنتجات"
             value={stats.totalProducts.toString()}
             icon={Package}
             className="border-none"
           />
-          <StatsCard
-            title="الطلبات الكلية"
-            value={stats.totalOrders.toString()}
-            subtitle={`${stats.deliveredOrders} تم توصيله | ${stats.confirmedOrders} مؤكد`}
-            icon={ShoppingBag}
-            className="border-none"
-          />
+          {showRevenue && (
+            <StatsCard
+              title="الطلبات الكلية"
+              value={stats.totalOrders.toString()}
+              subtitle={`${stats.deliveredOrders} تم توصيله | ${stats.confirmedOrders} مؤكد`}
+              icon={ShoppingBag}
+              className="border-none"
+            />
+          )}
           <StatsCard
             title="طلبات قيد الانتظار"
             value={stats.pendingOrders.toString()}
@@ -241,6 +276,31 @@ export default async function AdminDashboardPage() {
             className="border-none"
           />
         </div>
+
+        {/* Shortages: sizes below zero after confirming reservations */}
+        {shortages.length > 0 && (
+          <div className="bg-white rounded-[2rem] shadow-ambient border border-[#BA1A1A]/20 p-6 md:p-8">
+            <h2 className="text-lg font-arabic font-black text-[#1A1A1A] flex items-center gap-2">
+              <AlertTriangle size={18} className="text-[#BA1A1A]" />
+              أحذية ناقصة يجب طلبها من المورد
+            </h2>
+            <p className="text-xs font-arabic text-secondary mt-1">
+              مقاسات تم تثبيت حجزها وهي غير موجودة في المخزون. تختفي من هنا عند إضافة الكمية للمنتج.
+            </p>
+            <ul className="mt-4 divide-y divide-outline-variant/15">
+              {shortages.map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-4 py-2.5">
+                  <Link href={r.product ? `/admin/products/${r.product.id}/edit` : '/admin/products'} className="font-arabic text-sm text-[#1A1A1A] hover:underline underline-offset-4 min-w-0 truncate">
+                    {r.product?.name ?? 'منتج محذوف'}
+                    {r.color ? ` — ${r.color}` : ''}
+                    {r.size ? ` — مقاس ${r.size}` : ''}
+                  </Link>
+                  <span className="font-arabic text-sm font-bold text-[#BA1A1A] shrink-0">ناقص {Math.abs(r.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Recent orders */}
         <div className="bg-white rounded-[2.5rem] shadow-ambient overflow-hidden border border-outline-variant/10">

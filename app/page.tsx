@@ -18,18 +18,13 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ScrollReveal } from '@/components/ui/ScrollReveal'
 import { ScrollHint } from '@/components/ui/ScrollHint'
+import { productIdsForTags } from '@/lib/utils'
 import { mediaUrl } from '@/lib/cloudinaryUrl'
 
 // ─── Fetch helpers ─────────────────────────────────────────────────────────────
 async function fetchProductsByTag(tag: string, limit = 8): Promise<ProductFull[]> {
-  const { data: tagRows, error: tagError } = await supabase
-    .from('product_tags')
-    .select('product_id')
-    .eq('tag', tag)
-
-  if (tagError || !tagRows || tagRows.length === 0) return []
-
-  const productIds = tagRows.map((r: { product_id: string }) => r.product_id)
+  const productIds = await productIdsForTags(supabase, [tag])
+  if (productIds.length === 0) return []
 
   const { data: products, error: prodError } = await supabase
     .from('products')
@@ -198,7 +193,7 @@ export default async function HomePage() {
         )}
 
         {/* 3. New Arrivals — horizontal scroll with arrows */}
-        {settings?.section_new_arrivals && (
+        {settings?.section_new_arrivals && newProducts.length > 0 && (
           <ScrollReveal direction="left" delay={0.1}>
             <div className="bg-[#F5F3F0]">
               <ProductSection

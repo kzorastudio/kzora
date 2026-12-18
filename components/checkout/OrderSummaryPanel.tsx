@@ -26,6 +26,8 @@ interface Props {
   loyaltyDiscountUsd?: number
   multiItemDiscountSyp?: number
   multiItemDiscountUsd?: number
+  shamCashDiscountSyp?: number
+  shamCashDiscountUsd?: number
 }
 
 export default function OrderSummaryPanel({
@@ -45,6 +47,8 @@ export default function OrderSummaryPanel({
   loyaltyDiscountUsd = 0,
   multiItemDiscountSyp = 0,
   multiItemDiscountUsd = 0,
+  shamCashDiscountSyp = 0,
+  shamCashDiscountUsd = 0,
 }: Props) {
   const { updateQuantity, removeItem } = useCartStore()
   const subtotal = currency === 'SYP' ? subtotalSyp : subtotalUsd
@@ -52,7 +56,8 @@ export default function OrderSummaryPanel({
   const loyaltyDiscount = currency === 'SYP' ? (loyaltyDiscountSyp ?? 0) : (loyaltyDiscountUsd ?? 0)
   const multiItemDiscount = currency === 'SYP' ? (multiItemDiscountSyp ?? 0) : (multiItemDiscountUsd ?? 0)
   const shippingFee = currency === 'SYP' ? (shippingFeeSyp ?? 0) : (shippingFeeUsd ?? 0)
-  const total = subtotal - discount - loyaltyDiscount - multiItemDiscount + shippingFee
+  const shamCashDiscount = currency === 'SYP' ? (shamCashDiscountSyp ?? 0) : (shamCashDiscountUsd ?? 0)
+  const total = subtotal - discount - loyaltyDiscount - multiItemDiscount - shamCashDiscount + shippingFee
 
   const hasDiscount = discount > 0
 
@@ -215,6 +220,15 @@ export default function OrderSummaryPanel({
               <span className="font-arabic text-[#6B6560]">حسم تعدد القطع</span>
               <span className="font-body tabular-nums text-[#BA1A1A] font-semibold" dir="rtl">
                 {formatCurrency(currency === 'SYP' ? (multiItemDiscountSyp || 0) : (multiItemDiscountUsd || 0), currency)}
+              </span>
+            </div>
+          )}
+
+          {shamCashDiscount > 0 && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-arabic text-[#6B6560]">حسم شام كاش</span>
+              <span className="font-body tabular-nums text-[#BA1A1A] font-semibold" dir="rtl">
+                {formatCurrency(shamCashDiscount, currency)}
               </span>
             </div>
           )}

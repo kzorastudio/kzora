@@ -383,6 +383,19 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
                   </span>
                 </div>
               )}
+              {order.consent_accepted_at && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-arabic text-secondary">
+                    وافق الزبون قبل الطلب ✓
+                    <span className="text-[11px] text-secondary/70 mr-1" dir="ltr">
+                      {new Date(order.consent_accepted_at).toLocaleString('en-GB', { timeZone: 'Asia/Damascus', dateStyle: 'short', timeStyle: 'short' })}
+                    </span>
+                  </span>
+                  <p className="text-xs font-arabic text-on-surface bg-surface-container rounded-lg px-3 py-2 leading-relaxed">
+                    {order.consent_text}
+                  </p>
+                </div>
+              )}
               {order.notes && (
                 <div className="flex flex-col gap-1">
                   <span className="text-sm font-arabic text-secondary">ملاحظات</span>

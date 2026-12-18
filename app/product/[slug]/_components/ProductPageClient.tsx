@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ProductGallery } from '@/components/product/ProductGallery'
 import { Star } from 'lucide-react'
-import { truncate, getDiscountPercent } from '@/lib/utils'
+import { truncate, getDiscountPercent, visibleTags } from '@/lib/utils'
 import type { ProductFull, ProductColor, HomepageSettings } from '@/types'
 import ProductActions from './ProductActions'
 import AccordionItemClient from './AccordionItemClient'
@@ -116,7 +116,7 @@ export default function ProductPageClient({ product, settings, relatedProductsNo
                 position: product.video_position ?? 0,
               } : null}
               productName={product.name}
-              tags={product.tags}
+              tags={visibleTags(product.tags, product.created_at)}
               hasDiscount={hasDiscount}
               discountPct={discountPct}
               activeColor={activeColor}

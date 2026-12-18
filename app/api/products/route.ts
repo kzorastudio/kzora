@@ -7,7 +7,7 @@ import { supabaseAdminLive as supabaseAdmin, fetchAllRows } from '@/lib/supabase
 import type { CreateProductPayload, ProductTag } from '@/types'
 
 import { revalidatePath } from 'next/cache'
-import { generateSlug } from '@/lib/utils'
+import { generateSlug, productIdsForTags } from '@/lib/utils'
 
 // ─── GET /api/products ────────────────────────────────────────────────────────
 // Public. Supports filtering, sorting, pagination.
@@ -77,12 +77,7 @@ export async function GET(request: NextRequest) {
     // Tag filter — supports multiple tags
     if (tag) {
       const tags = (tag as string).split(',').filter(Boolean)
-      const { data: taggedIds } = await supabaseAdmin
-        .from('product_tags')
-        .select('product_id')
-        .in('tag', tags)
-
-      const ids = (taggedIds || []).map((r: { product_id: string }) => r.product_id)
+      const ids = await productIdsForTags(supabaseAdmin, tags)
       query = query.in('id', ids.length > 0 ? ids : ['00000000-0000-0000-0000-000000000000'])
     }
 

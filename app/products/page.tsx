@@ -1,3 +1,4 @@
+import { productIdsForTags } from '@/lib/utils'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { Header } from '@/components/layout/Header'
@@ -81,9 +82,9 @@ async function getInitialProducts(params: Record<string, string | undefined>): P
 
     if (params.tag) {
       const tags = params.tag.split(',').filter(Boolean)
-      const { data: tagRows } = await supabase.from('product_tags').select('product_id').in('tag', tags)
-      const ids = (tagRows ?? []).map((r: { product_id: string }) => r.product_id)
-      if (ids.length > 0) query = query.in('id', ids)
+      const ids = await productIdsForTags(supabase, tags)
+      // No match must mean "no products", not "no filter" (sentinel id, as /api/products does)
+      query = query.in('id', ids.length > 0 ? ids : ['00000000-0000-0000-0000-000000000000'])
     }
 
     // Size filter — mirror /api/products so shared filtered links render correctly server-side.

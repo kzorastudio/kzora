@@ -290,11 +290,11 @@ export function Header() {
         {/* Top Bar - Loyalty Program */}
         <div className="w-full bg-[#1A1A1A] py-2 md:py-1.5 px-6 overflow-hidden border-b border-white/5">
           <div className="max-w-7xl mx-auto flex items-center justify-center">
-            <p className="text-[10px] md:text-xs font-arabic font-bold text-[#FFDEA6] flex items-center justify-center text-center gap-2 md:gap-3 whitespace-normal md:whitespace-nowrap animate-pulse leading-tight md:leading-relaxed">
+            <Link href="/faq#loyalty" className="text-[10px] md:text-xs font-arabic font-bold text-[#FFDEA6] flex items-center justify-center text-center gap-2 md:gap-3 whitespace-normal md:whitespace-nowrap animate-pulse leading-tight md:leading-relaxed">
               <span className="w-1 h-1 md:w-1.5 md:h-1.5 rounded-full bg-[#FFDEA6] shrink-0" />
               برنامج الولاء: أكمل 3 طلبيات واحصل على عرض خاص وهدية في طلبيتك القادمة!
               <span className="w-1 h-1 md:w-1.5 md:h-1.5 rounded-full bg-[#FFDEA6] shrink-0 hidden sm:inline" />
-            </p>
+            </Link>
           </div>
         </div>
 

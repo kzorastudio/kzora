@@ -152,8 +152,9 @@ export default async function OrderSuccessPage({ params }: PageProps) {
   const subtotal = currency === 'SYP' ? order.subtotal_syp : order.subtotal_usd
   const discount = currency === 'SYP' ? order.discount_amount_syp : order.discount_amount_usd
   const loyaltyDiscount = currency === 'SYP' ? order.loyalty_discount_syp : order.loyalty_discount_usd
-  // The base discount (coupons/multi-item) is total discount minus loyalty discount
-  const baseDiscount = discount - loyaltyDiscount
+  const shamCashDiscount = (currency === 'SYP' ? order.sham_cash_discount_syp : order.sham_cash_discount_usd) || 0
+  // The base discount (coupons/multi-item) is total discount minus loyalty and Sham Cash discounts
+  const baseDiscount = discount - loyaltyDiscount - shamCashDiscount
 
   const shippingFee = currency === 'SYP' ? (order.shipping_fee_syp || 0) : (order.shipping_fee_usd || 0)
 
@@ -360,7 +361,7 @@ export default async function OrderSuccessPage({ params }: PageProps) {
                     {formatPrice(subtotal, currency)}
                   </span>
                 </div>
-                {baseDiscount > 0 && (
+                {baseDiscount > 0.005 && (
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-arabic text-secondary">
                       {order.coupon_code ? `خصم الكوبون (${order.coupon_code})` : 'حسم تعدد القطع'}
@@ -377,6 +378,14 @@ export default async function OrderSuccessPage({ params }: PageProps) {
                     </span>
                     <span className="font-body tabular-nums text-[#006E1C] font-bold" dir="rtl">
                       {formatPrice(loyaltyDiscount, currency)}
+                    </span>
+                  </div>
+                )}
+                {shamCashDiscount > 0 && (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-arabic text-secondary">حسم شام كاش</span>
+                    <span className="font-body tabular-nums text-[#BA1A1A]" dir="rtl">
+                      {formatPrice(shamCashDiscount, currency)}
                     </span>
                   </div>
                 )}

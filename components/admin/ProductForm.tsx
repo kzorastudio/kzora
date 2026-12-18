@@ -671,7 +671,12 @@ export default function ProductForm({
 
                       return (
                         <div key={size} className="flex flex-col gap-1.5">
-                          <label className="text-[10px] font-arabic font-bold text-secondary/70 px-1">المقاس {size}</label>
+                          <label className="text-[10px] font-arabic font-bold text-secondary/70 px-1">
+                            المقاس {size}
+                            {(watch(`variants.${variantIdx}.quantity`) || 0) < 0 && (
+                              <span className="text-[#BA1A1A]"> · ناقص {Math.abs(watch(`variants.${variantIdx}.quantity`) || 0)} (أضف الواصل بزر +)</span>
+                            )}
+                          </label>
                           <div className={cn(
                             'flex items-center bg-white rounded-xl border border-outline-variant/40 shadow-sm overflow-hidden',
                             'focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all',
@@ -691,7 +696,6 @@ export default function ProductForm({
                             </button>
                             <input
                               type="number"
-                              min="0"
                               {...register(`variants.${variantIdx}.quantity`, { valueAsNumber: true })}
                               className={cn(
                                 'w-full min-w-0 text-center bg-transparent px-1 py-3 text-sm font-bold tabular-nums outline-none border-none',
@@ -722,7 +726,12 @@ export default function ProductForm({
                        if (variantIdx === -1) return null
                        return (
                           <div className="col-span-full">
-                            <label className="text-sm font-arabic font-bold text-secondary mb-1.5 block">الكمية الإجمالية لهذا اللون</label>
+                            <label className="text-sm font-arabic font-bold text-secondary mb-1.5 block">
+                              الكمية الإجمالية لهذا اللون
+                              {(watch(`variants.${variantIdx}.quantity`) || 0) < 0 && (
+                                <span className="text-[#BA1A1A]"> · ناقص {Math.abs(watch(`variants.${variantIdx}.quantity`) || 0)} (أضف الواصل بزر +)</span>
+                              )}
+                            </label>
                             <div className={cn(
                               'flex items-center bg-white rounded-xl border border-outline-variant/50 shadow-sm overflow-hidden h-14',
                               'focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all'
@@ -741,7 +750,6 @@ export default function ProductForm({
                               </button>
                               <input
                                 type="number"
-                                min="0"
                                 {...register(`variants.${variantIdx}.quantity`, { valueAsNumber: true })}
                                 className={cn(
                                   'w-full min-w-0 text-center bg-transparent text-lg font-bold tabular-nums outline-none border-none text-on-surface',

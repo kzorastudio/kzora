@@ -51,9 +51,11 @@ export async function syncStockStatus(productIds: Iterable<string>): Promise<str
       .in('product_id', ids)
 
     // Sum every variant of a product; products absent from this map have no variants.
+    // A size can go below zero (a confirmed reservation for pieces not in stock yet):
+    // it counts as 0 here, so the shortage never hides the other sizes' real stock.
     const totals = new Map<string, number>()
     for (const v of variants ?? []) {
-      totals.set(v.product_id, (totals.get(v.product_id) ?? 0) + (v.quantity ?? 0))
+      totals.set(v.product_id, (totals.get(v.product_id) ?? 0) + Math.max(0, v.quantity ?? 0))
     }
 
     for (const product of products) {

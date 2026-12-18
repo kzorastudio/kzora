@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { shamCashDiscountSyp, shamCashBlockReason, toUsdAtOrderRatio } from '@/lib/orderExtras'
 import { useRouter } from 'next/navigation'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -44,14 +45,18 @@ export default function CheckoutPage() {
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery' | 'shipping' | null>(null)
   const [selectedGovernorate, setSelectedGovernorate] = useState('')
   const [selectedShippingCompany, setSelectedShippingCompany] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'sham_cash'>('cod')
 
   // Loyalty state
   const [phone, setPhone] = useState('')
   const [loyaltyInfo, setLoyaltyInfo] = useState<{ confirmedCount: number; pendingCount: number; hasDiscount: boolean; discountAmount: number } | null>(null)
+  // «رفض الاستلام»: this phone must prepay with Sham Cash (cash on delivery hidden).
+  const [prepayRequired, setPrepayRequired] = useState(false)
 
   useEffect(() => {
     if (phone.length < 9) {
       setLoyaltyInfo(null)
+      setPrepayRequired(false)
       return
     }
 
@@ -68,6 +73,7 @@ export default function CheckoutPage() {
             hasDiscount: data.has_discount,
             discountAmount: data.discount_amount, // 1000 SYP
           })
+          setPrepayRequired(data.prepay_required === true)
         }
       } catch (err) {}
     }, 800)
@@ -212,6 +218,17 @@ export default function CheckoutPage() {
     loyaltyDiscountUsd = parseFloat((loyaltyDiscountSyp * ratio).toFixed(2))
   }
 
+  // Sham Cash discount — amount set by the store owner (mirrors POST /api/orders)
+  const shamCashCtx = {
+    coupon:  discountSyp > 0,
+    loyalty: loyaltyDiscountSyp > 0,
+    multi:   multiItemDiscountSyp > 0,
+    refused: prepayRequired,
+  }
+  const shamCashNote = shamCashBlockReason(settings, shamCashCtx)
+  const shamCashDiscSyp = shamCashDiscountSyp(settings, paymentMethod, shamCashCtx)
+  const shamCashDiscUsd = toUsdAtOrderRatio(shamCashDiscSyp, sub_syp, sub_usd)
+
   const handleSubmit = useCallback(
     async (formData: CheckoutFormData) => {
       if (items.length === 0) {
@@ -230,8 +247,8 @@ export default function CheckoutPage() {
       })
 
       // الإجماليات النهائية (تُستخدم في أحداث التتبّع أدناه)
-      const finalTotalUsd = Math.max(0, parseFloat((sub_usd - discountUsd - loyaltyDiscountUsd - multiItemDiscountUsd + shippingFeeUsd).toFixed(2)))
-      const finalTotalSyp = Math.max(0, sub_syp - discountSyp - loyaltyDiscountSyp - multiItemDiscountSyp + shippingFeeSyp)
+      const finalTotalUsd = Math.max(0, parseFloat((sub_usd - discountUsd - loyaltyDiscountUsd - multiItemDiscountUsd - shamCashDiscUsd + shippingFeeUsd).toFixed(2)))
+      const finalTotalSyp = Math.max(0, sub_syp - discountSyp - loyaltyDiscountSyp - multiItemDiscountSyp - shamCashDiscSyp + shippingFeeSyp)
       const useUsd = finalTotalUsd > 0
 
       // AddPaymentInfo — الزبون أكمل بياناته وضغط تأكيد الطلب
@@ -270,6 +287,7 @@ export default function CheckoutPage() {
           notes:            formData.notes ?? undefined,
           fbp:              fbData.fbp,
           fbc:              fbData.fbc,
+          consent_accepted: formData.consent_accepted === true,
         }
 
 
@@ -282,6 +300,8 @@ export default function CheckoutPage() {
         const data = await res.json()
 
         if (!res.ok) {
+          // The server is the real check; show the prepay-only form if it says so.
+          if (data.code === 'PREPAY_REQUIRED') setPrepayRequired(true)
           toast.error(data.error ?? 'حدث خطأ أثناء تأكيد الطلب')
           return
         }
@@ -321,13 +341,15 @@ export default function CheckoutPage() {
           loyaltyDiscountUsd,
           multiItemDiscountSyp,
           multiItemDiscountUsd,
+          shamCashDiscountSyp: shamCashDiscSyp,
+          shamCashDiscountUsd: shamCashDiscUsd,
           shippingFeeSyp,
           shippingFeeUsd,
           shippingFeeDetermined,
           subtotalSyp:     sub_syp,
           subtotalUsd:     sub_usd,
-          totalSyp:        Math.max(0, sub_syp - discountSyp - loyaltyDiscountSyp - multiItemDiscountSyp + shippingFeeSyp),
-          totalUsd:        Math.max(0, parseFloat((sub_usd - discountUsd - loyaltyDiscountUsd - multiItemDiscountUsd + shippingFeeUsd).toFixed(2))),
+          totalSyp:        Math.max(0, sub_syp - discountSyp - loyaltyDiscountSyp - multiItemDiscountSyp - shamCashDiscSyp + shippingFeeSyp),
+          totalUsd:        Math.max(0, parseFloat((sub_usd - discountUsd - loyaltyDiscountUsd - multiItemDiscountUsd - shamCashDiscUsd + shippingFeeUsd).toFixed(2))),
           currency,
           paymentMethod:   formData.payment_method,
           paymentTransactionId: formData.payment_transaction_id ?? undefined,
@@ -360,6 +382,7 @@ export default function CheckoutPage() {
       router, sub_syp, sub_usd, shippingMethods, settings, deliveryType,
       loyaltyDiscountSyp, loyaltyDiscountUsd, 
       multiItemDiscountSyp, multiItemDiscountUsd,
+      shamCashDiscSyp, shamCashDiscUsd,
       shippingFeeSyp, shippingFeeUsd, shippingFeeDetermined
     ]
   )
@@ -438,6 +461,9 @@ export default function CheckoutPage() {
                 onPhoneChange={handlePhoneChange}
                 onGovernorateChange={setSelectedGovernorate}
                 onShippingCompanyChange={setSelectedShippingCompany}
+                onPaymentMethodChange={setPaymentMethod}
+                prepayOnly={prepayRequired}
+                shamCashNote={shamCashNote}
               />
             </div>
 
@@ -462,6 +488,8 @@ export default function CheckoutPage() {
                   loyaltyDiscountUsd={loyaltyDiscountUsd}
                   multiItemDiscountSyp={multiItemDiscountSyp}
                   multiItemDiscountUsd={multiItemDiscountUsd}
+                  shamCashDiscountSyp={shamCashDiscSyp}
+                  shamCashDiscountUsd={shamCashDiscUsd}
                 />
 
                 {/* Coupon — hidden when the store owner has switched discount codes off */}

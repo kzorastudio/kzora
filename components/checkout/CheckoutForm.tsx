@@ -3,7 +3,8 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { cn } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
+import { orderConsentText, configuredShamCashDiscountSyp } from '@/lib/orderExtras'
 import { checkoutSchema, type CheckoutFormData } from '@/lib/validators'
 import { ShippingCompanySelector } from '@/components/checkout/ShippingCompanySelector'
 import { Truck, MapPin, CreditCard, CheckCircle2, AlertTriangle, ChevronDown, Package, Store } from 'lucide-react'
@@ -22,6 +23,11 @@ interface Props {
   onPhoneChange?: (phone: string) => void
   onGovernorateChange?: (gov: string) => void
   onShippingCompanyChange?: (slug: string) => void
+  onPaymentMethodChange?: (method: 'cod' | 'sham_cash') => void
+  /** «رفض الاستلام»: this phone must prepay — cash on delivery is hidden. */
+  prepayOnly?: boolean
+  /** Why the Sham Cash discount does not apply to this order (null = it does). */
+  shamCashNote?: string | null
 }
 
 const fieldBase =
@@ -46,7 +52,7 @@ function SectionHeading({ icon: Icon, title }: { icon: React.ElementType; title:
   )
 }
 
-export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippingMethods: propShippingMethods, onDeliveryTypeChange, onPhoneChange, onGovernorateChange, onShippingCompanyChange }: Props) {
+export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippingMethods: propShippingMethods, onDeliveryTypeChange, onPhoneChange, onGovernorateChange, onShippingCompanyChange, onPaymentMethodChange, prepayOnly = false, shamCashNote = null }: Props) {
   const [shippingMethods, setShippingMethods] = useState<any[]>(propShippingMethods || [])
   const [centers, setCenters] = useState<any[]>([])
   const [dynamicGovernorates, setDynamicGovernorates] = useState<string[]>([])
@@ -87,6 +93,24 @@ export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippin
   const paymentMethod  = watch('payment_method')
   const phoneValue     = watch('phone')
   const isAleppo       = deliveryType === 'delivery' || deliveryType === 'pickup'
+  const consentAccepted = watch('consent_accepted')
+
+  // Owner-controlled extras (see lib/orderExtras.ts)
+  const consentText = orderConsentText(settings)
+  const shamCashDiscount = configuredShamCashDiscountSyp(settings)
+
+  useEffect(() => {
+    setValue('consent_required', !!consentText)
+  }, [consentText, setValue])
+
+  useEffect(() => {
+    onPaymentMethodChange?.(paymentMethod === 'sham_cash' ? 'sham_cash' : 'cod')
+  }, [paymentMethod, onPaymentMethodChange])
+
+  // A flagged phone may only prepay: move off the 'cod' default.
+  useEffect(() => {
+    if (prepayOnly && paymentMethod !== 'sham_cash') setValue('payment_method', 'sham_cash', { shouldValidate: true })
+  }, [prepayOnly, paymentMethod, setValue])
 
   const chooseDeliveryType = (type: 'delivery' | 'pickup') =>
     setValue('delivery_type', type, { shouldValidate: true, shouldDirty: true })
@@ -592,8 +616,16 @@ export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippin
       <div className="bg-white rounded-2xl p-6 shadow-[0_2px_20px_rgba(27,28,26,0.06)] border border-[#F0EBE3] mt-5">
         <SectionHeading icon={CreditCard} title="طريقة الدفع" />
 
+        {prepayOnly && (
+          <p className="mb-3 p-3 rounded-xl bg-[#FFF9F0] border border-[#785600]/30 font-arabic text-sm font-bold text-[#5D4037]">
+            {settings?.sham_cash_enabled
+              ? 'لإتمام طلبك يرجى الدفع مسبقاً عبر شام كاش'
+              : 'لإتمام طلبك يرجى التواصل معنا عبر الواتساب'}
+          </p>
+        )}
         <div className="space-y-3">
           {/* Cash on Delivery */}
+          {!prepayOnly && (
           <label className={cn(
             "flex items-center gap-4 border-2 rounded-xl p-4 cursor-pointer transition-all duration-200",
             paymentMethod === 'cod'
@@ -620,6 +652,7 @@ export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippin
               <p className="font-arabic text-[11px] text-[#6B6560] mt-0.5">ادفع نقداً عند استلام طلبيتك من المندوب أو الفرع.</p>
             </div>
           </label>
+          )}
 
           {/* Sham Cash */}
           {settings?.sham_cash_enabled && (
@@ -645,8 +678,16 @@ export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippin
                 <div className="flex items-center gap-2">
                   <span className="text-xl"></span>
                   <p className="font-arabic font-bold text-sm text-[#1A1A1A]">شام كاش (تحويل مسبق)</p>
+                  {shamCashDiscount > 0 && !shamCashNote && (
+                    <span className="font-arabic text-[11px] font-bold text-[#006E1C] bg-[#E8F5E9] border border-[#006E1C]/20 rounded-full px-2 py-0.5 whitespace-nowrap">
+                      وفّر {formatCurrency(shamCashDiscount, 'SYP')}
+                    </span>
+                  )}
                 </div>
                 <p className="font-arabic text-[11px] text-[#6B6560] mt-0.5">قم بالتحويل إلى رقم المحفظة أدناه قبل إتمام الطلب.</p>
+                {shamCashDiscount > 0 && shamCashNote && (
+                  <p className="font-arabic text-[11px] text-[#6B6560] mt-1">{shamCashNote}</p>
+                )}
               </div>
             </label>
           )}
@@ -701,6 +742,30 @@ export default function CheckoutForm({ onSubmit, isSubmitting, settings, shippin
           </div>
         )}
       </div>
+
+      {/* ═══ Pre-order acknowledgement (owner-controlled, shipped orders only) ═══ */}
+      {consentText && deliveryType === 'shipping' && (
+        <div
+          data-spotlight="consent_accepted"
+          className={cn(
+            'bg-white rounded-2xl p-5 shadow-[0_2px_20px_rgba(27,28,26,0.06)] border mt-5',
+            errors.consent_accepted ? 'border-[#BA1A1A]' : 'border-[#F0EBE3]'
+          )}
+        >
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 w-5 h-5 shrink-0 accent-[#785600] cursor-pointer"
+              checked={consentAccepted === true}
+              onChange={(e) => setValue('consent_accepted', e.target.checked, { shouldValidate: !!errors.consent_accepted })}
+            />
+            <span className="font-arabic text-sm text-[#1A1A1A] leading-relaxed whitespace-pre-line">
+              {consentText}
+            </span>
+          </label>
+          {errors.consent_accepted && <p className={errorBase}>{errors.consent_accepted.message}</p>}
+        </div>
+      )}
         </div>
       ) : (
         <div className="mt-5 p-8 border-2 border-dashed border-[#E8E3DB] rounded-3xl bg-white/60 text-center animate-pulse flex flex-col items-center justify-center gap-3">
