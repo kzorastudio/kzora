@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
-import { ShoppingBag, Minus, Plus, Gift, BadgePercent } from 'lucide-react'
+import { ShoppingBag, Minus, Plus, Gift, BadgePercent, ChevronLeft } from 'lucide-react'
+import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { formatPrice, formatCurrency, getDiscountPercent } from '@/lib/utils'
 import { useCurrencyStore } from '@/store/currencyStore'
@@ -625,7 +626,11 @@ export default function ProductActions({ product, settings, activeColorName, ini
 
       {/* 🎁 Loyalty Program Card */}
       {!outOfStock && (
-        <div className="bg-[#FFFBEA] border border-[#FBE39A] rounded-2xl p-4 flex items-start gap-3 shadow-sm group hover:shadow-md transition-shadow">
+        <Link
+          href="/faq#loyalty"
+          aria-label="شرح برنامج الولاء"
+          className="bg-[#FFFBEA] border border-[#FBE39A] rounded-2xl p-4 flex items-start gap-3 shadow-sm group hover:shadow-md transition-shadow"
+        >
           <div className="w-10 h-10 rounded-full bg-[#785600] flex items-center justify-center shrink-0 mt-0.5 shadow-sm group-hover:rotate-12 transition-transform">
             <Gift size={20} className="text-white" />
           </div>
@@ -635,7 +640,8 @@ export default function ProductActions({ product, settings, activeColorName, ini
               لأنك عميل مميز، ستحصل على <span className="font-bold underline">خصم حصري وهدية مميزة</span> فور إتمامك لـ 3 طلبيات من متجرنا. وفّر أكثر مع برنامج الولاء!
             </p>
           </div>
-        </div>
+          <ChevronLeft size={18} className="text-[#785600] shrink-0 self-center ms-auto" />
+        </Link>
       )}
     </div>
   )
