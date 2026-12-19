@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
+import { isUsdShownLive } from '@/lib/currencySettings'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { autoDeliverShippedOrders } from '@/lib/autoDeliver'
@@ -500,7 +501,8 @@ export async function POST(request: NextRequest) {
         subtotal_usd:            subtotalUsd,
         total_syp:               totalSyp,
         total_usd:               totalUsd,
-        currency_used:           currency_used || 'SYP',
+        // Lira-only while the store owner hides the dollar (whatever the browser sent).
+        currency_used:           currency_used === 'USD' && (await isUsdShownLive()) ? 'USD' : 'SYP',
         status:                  'pending',
         notes:                   notes || null,
         // Optional columns: only written when in use, so orders keep working

@@ -7,6 +7,7 @@ import { Plus, Minus, Trash2, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { productSchema, type ProductFormData } from '@/lib/validators'
 import { cn } from '@/lib/utils'
+import { roundTo } from '@/lib/pricing'
 import type { ProductFull, Category } from '@/types'
 import ImageUploader, { type UploadedImage } from './ImageUploader'
 import VideoUploader, { uploadProductVideo, type ProductVideoDraft } from './VideoUploader'
@@ -133,6 +134,27 @@ export default function ProductForm({
     control,
     name: 'colors',
   })
+
+  // Saved dollar rate (الأسعار والعملة) — only to offer «احسب الليرة»; never applied by itself.
+  const [usdRate, setUsdRate] = useState<{ rate: number; rounding: number } | null>(null)
+  useEffect(() => {
+    fetch('/api/homepage/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        const rate = Number(d?.settings?.usd_rate)
+        if (rate > 0) setUsdRate({ rate, rounding: Number(d.settings.syp_rounding) || 10 })
+      })
+      .catch(() => {})
+  }, [])
+  function fillSypFromUsd() {
+    if (!usdRate) return
+    const usd = Number(getValues('price_usd'))
+    if (!(usd > 0)) { toast.error('اكتب السعر بالدولار أولاً'); return }
+    setValue('price_syp', roundTo(usd * usdRate.rate, usdRate.rounding), { shouldDirty: true })
+    const dUsd = Number(getValues('discount_price_usd'))
+    if (dUsd > 0) setValue('discount_price_syp', roundTo(dUsd * usdRate.rate, usdRate.rounding), { shouldDirty: true })
+    toast.success('حُسب السعر بالليرة. راجعه ثم احفظ المنتج.')
+  }
 
   const watchedColors = watch('colors')
   const watchedSizes = watch('sizes')
@@ -438,6 +460,11 @@ export default function ProductForm({
             />
           </div>
         </div>
+        {usdRate && (
+          <button type="button" onClick={fillSypFromUsd} className="self-start text-xs font-arabic font-bold text-primary hover:underline">
+            احسب السعر بالليرة من الدولار (الدولار = {usdRate.rate} ليرة)
+          </button>
+        )}
       </section>
 
       <section className={cn(SECTION_CLASS, 'max-sm:p-4')}>

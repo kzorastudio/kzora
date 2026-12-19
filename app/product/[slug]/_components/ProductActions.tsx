@@ -24,7 +24,7 @@ interface Props {
 
 export default function ProductActions({ product, settings, activeColorName, initialSize, onColorChange }: Props) {
   const router = useRouter()
-  const { currency, setCurrency } = useCurrencyStore()
+  const { currency, setCurrency, usdAllowed } = useCurrencyStore()
   const { addItem, openCart, items: cartItems } = useCartStore()
 
   const outOfStockGlobal = product.stock_status === 'out_of_stock'
@@ -338,7 +338,8 @@ export default function ProductActions({ product, settings, activeColorName, ini
               </span>
             )}
           </div>
-          {/* Currency toggle */}
+          {/* Currency toggle — only while the store owner shows the dollar */}
+          {usdAllowed && (
           <div className="flex items-center gap-1 bg-[#E8E4DE] p-1 rounded-full">
             <button
               type="button"
@@ -361,6 +362,7 @@ export default function ProductActions({ product, settings, activeColorName, ini
               ل.س
             </button>
           </div>
+          )}
         </div>
 
         {/* Multi-item discount banner — per product */}

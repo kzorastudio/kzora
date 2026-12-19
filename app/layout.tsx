@@ -4,6 +4,8 @@ import './globals.css'
 import { Toaster } from 'react-hot-toast'
 import Providers from '@/components/Providers'
 import ScrollToTop from '@/components/layout/ScrollToTop'
+import CurrencyGate from '@/components/layout/CurrencyGate'
+import { isUsdShown } from '@/lib/currencySettings'
 import VisitTracker from '@/components/analytics/VisitTracker'
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics'
 import MetaPixel from '@/components/analytics/MetaPixel'
@@ -119,7 +121,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Real store-wide rating for the business schemas — omitted while there are no reviews.
-  const [reviewStats, exchangeDays] = await Promise.all([getReviewStats(), getExchangeDays()])
+  const [reviewStats, exchangeDays, showUsd] = await Promise.all([getReviewStats(), getExchangeDays(), isUsdShown()])
   const aggregateRating = reviewStats.count > 0
     ? {
         aggregateRating: {
@@ -203,7 +205,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               },
               telephone: '+963964514765',
               priceRange: '$$',
-              currenciesAccepted: 'SYP, USD',
+              currenciesAccepted: showUsd ? 'SYP, USD' : 'SYP',
               paymentAccepted: 'Cash, Sham Cash',
               address: {
                 '@type': 'PostalAddress',
@@ -267,6 +269,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           )}
           <VisitTracker />
           <ScrollToTop />
+          <CurrencyGate showUsd={showUsd} />
           {children}
           <Toaster
             position="bottom-center"

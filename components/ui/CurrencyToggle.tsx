@@ -11,7 +11,10 @@ interface CurrencyToggleProps {
 const OPTIONS: Currency[] = ['SYP', 'USD']
 
 function CurrencyToggle({ className }: CurrencyToggleProps) {
-  const { currency, setCurrency } = useCurrencyStore()
+  const { currency, setCurrency, usdAllowed } = useCurrencyStore()
+
+  // Hidden while the store owner hides the dollar (prices are lira-only).
+  if (!usdAllowed) return null
 
   return (
     <div

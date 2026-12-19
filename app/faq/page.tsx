@@ -6,6 +6,7 @@ import { WhatsAppFAB } from '@/components/layout/WhatsAppFAB'
 import { CartDrawer } from '@/components/cart/CartDrawer'
 import { ChevronDown } from 'lucide-react'
 import { getExchangeDays, daysText } from '@/lib/returnPolicy'
+import { isUsdShown } from '@/lib/currencySettings'
 
 export const metadata: Metadata = {
   title: 'الأسئلة الشائعة — متجر كزورا Kzora للأحذية في سوريا',
@@ -27,7 +28,7 @@ export const revalidate = 3600
 // Single source for both the visible page and the FAQPage schema — Google only
 // honours FAQ markup whose answers are also visible on the page.
 // `exchange` is the admin-set exchange window as text, e.g. "٣ أيام".
-function faqGroups(exchange: string): { title: string; items: { q: string; a: string }[] }[] {
+function faqGroups(exchange: string, showUsd: boolean): { title: string; items: { q: string; a: string }[] }[] {
   return [
   {
     title: 'الطلب والدفع',
@@ -50,7 +51,9 @@ function faqGroups(exchange: string): { title: string; items: { q: string; a: st
       },
       {
         q: 'بأي عملة تكون الأسعار؟',
-        a: 'الأسعار معروضة بالليرة السورية وبالدولار الأمريكي، ويمكنك الدفع بأي منهما.',
+        a: showUsd
+          ? 'الأسعار معروضة بالليرة السورية وبالدولار الأمريكي، ويمكنك الدفع بأي منهما.'
+          : 'كل الأسعار معروضة بالليرة السورية، والدفع بالليرة السورية.',
       },
     ],
   },
@@ -134,7 +137,8 @@ function faqGroups(exchange: string): { title: string; items: { q: string; a: st
 }
 
 export default async function FaqPage() {
-  const FAQ_GROUPS = faqGroups(daysText(await getExchangeDays()))
+  const [exchangeDays, showUsd] = await Promise.all([getExchangeDays(), isUsdShown()])
+  const FAQ_GROUPS = faqGroups(daysText(exchangeDays), showUsd)
 
   const faqSchema = {
     '@context': 'https://schema.org',

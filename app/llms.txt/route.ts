@@ -1,3 +1,4 @@
+import { isUsdShown } from '@/lib/currencySettings'
 import { supabase, supabaseAdmin } from '@/lib/supabase'
 import { getReviewStats } from '@/lib/reviewStats'
 import { getExchangeDays, daysText } from '@/lib/returnPolicy'
@@ -10,12 +11,13 @@ export const revalidate = 3600
 const BASE = 'https://www.kzora.co'
 
 export async function GET() {
-  const [categoriesResult, ordersResult, reviewStats, exchangeDays] = await Promise.all([
+  const [categoriesResult, ordersResult, reviewStats, exchangeDays, showUsd] = await Promise.all([
     supabase.from('categories').select('name_ar, slug').eq('is_active', true).order('sort_order'),
     // RLS hides orders from anon — only the count leaves the server.
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }),
     getReviewStats(),
     getExchangeDays(),
+    isUsdShown(),
   ])
 
   const categories = categoriesResult.data ?? []
@@ -26,7 +28,7 @@ export async function GET() {
     '- الموقع: حلب، سوريا — متجر أونلاين يبيع لكل سوريا',
     '- المنتجات: أحذية رجالية ونسائية ورياضية',
     '- التوصيل: داخل مدينة حلب عبر مندوبي كزورا لباب المنزل مع فحص المقاس قبل الدفع، ولباقي المحافظات عبر شركات شحن معتمدة (القدموس، الكرم، مسارات) خلال ٢ إلى ٤ أيام عمل',
-    '- الدفع: نقداً عند الاستلام، أو دفع مسبق عبر شام كاش. الأسعار بالليرة السورية والدولار، وأجور الشحن تُحسب في السلة حسب عدد القطع',
+    `- الدفع: نقداً عند الاستلام، أو دفع مسبق عبر شام كاش. الأسعار ${showUsd ? 'بالليرة السورية والدولار' : 'بالليرة السورية فقط'}، وأجور الشحن تُحسب في السلة حسب عدد القطع`,
     `- التبديل والإرجاع: تبديل المقاس خلال ${daysText(exchangeDays)} من الاستلام، وإرجاع عند وجود عيب مصنعي، بشرط أن يكون الحذاء غير ملبوس وبعلبته الأصلية`,
     '- أوقات العمل: يومياً من ٩ صباحاً حتى ١٠ مساءً عدا الجمعة',
     '- التواصل: واتساب +963964514765 — فيسبوك وإنستغرام kzora.studio',

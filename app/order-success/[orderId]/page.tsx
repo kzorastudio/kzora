@@ -13,6 +13,7 @@ import type { OrderFull, OrderItem, HomepageSettings } from '@/types'
 import { CreditCard } from 'lucide-react'
 import TrackPurchase from '@/components/analytics/TrackPurchase'
 import { mediaUrl } from '@/lib/cloudinaryUrl'
+import { isUsdShown } from '@/lib/currencySettings'
 
 export const metadata: Metadata = {
   title: 'تم استلام طلبك — كزورا',
@@ -146,7 +147,8 @@ export default async function OrderSuccessPage({ params }: PageProps) {
     if (method?.name) shippingNames = { [order.shipping_company]: method.name }
   }
 
-  const currency = order.currency_used
+  // Old dollar orders show their lira totals while the store hides the dollar.
+  const currency = order.currency_used === 'USD' && (await isUsdShown()) ? 'USD' : 'SYP'
 
   const total   = currency === 'SYP' ? order.total_syp   : order.total_usd
   const subtotal = currency === 'SYP' ? order.subtotal_syp : order.subtotal_usd

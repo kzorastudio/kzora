@@ -71,12 +71,14 @@ export type Capability =
   | 'manage_admins'
   /** Turn discount codes on/off for the whole store (store owner only). */
   | 'toggle_coupons'
+  /** Dollar rate, show/hide the dollar, and bulk price changes (store owner only). */
+  | 'manage_prices'
 
 const CAPABILITIES: Record<AdminRole, Capability[]> = {
   super_admin: [
     'view_dashboard', 'view_stats', 'view_products', 'manage_products',
     'manage_catalog', 'manage_content', 'view_all_orders', 'create_staff_orders',
-    'print_orders', 'manage_admins', 'toggle_coupons',
+    'print_orders', 'manage_admins', 'toggle_coupons', 'manage_prices',
   ],
   // Deliberately without view_stats: revenue and sales totals stay with the owner.
   manager: [

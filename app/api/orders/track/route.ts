@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdminLive } from '@/lib/supabase'
 import { normalizePhone } from '@/lib/utils'
+import { isUsdShownLive } from '@/lib/currencySettings'
 
 // ─── GET /api/orders/track?phone=09XXXXXXXX ───────────────────────────────────
 // Public endpoint. Returns orders for the given phone number.
@@ -78,8 +79,11 @@ export async function GET(request: NextRequest) {
     }
 
     // Sort status history ascending for each order
+    // While the store hides the dollar, every order is shown in lira (all have lira totals).
+    const showUsd = await isUsdShownLive()
     if (orders) {
       for (const order of orders) {
+        if (!showUsd) (order as { currency_used: string }).currency_used = 'SYP'
         if (order.status_history) {
           order.status_history.sort(
             (a: { changed_at: string }, b: { changed_at: string }) =>

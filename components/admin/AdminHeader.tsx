@@ -11,6 +11,7 @@ const BREADCRUMB_MAP: Record<string, string> = {
   '/admin':            'الرئيسية',
   '/admin/products':   'المنتجات',
   '/admin/products/new': 'منتج جديد',
+  '/admin/pricing':    'الأسعار والعملة',
   '/admin/categories': 'الأقسام',
   '/admin/orders':     'الطلبات',
   '/admin/staff-orders': 'الطلبيات اليدوية',

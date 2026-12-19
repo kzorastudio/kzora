@@ -17,6 +17,7 @@ import { can, homePathFor, normalizeRole, type Capability } from '@/lib/permissi
  */
 const PAGE_RULES: { prefix: string; capability: Capability }[] = [
   { prefix: '/admin/users',          capability: 'manage_admins'  },
+  { prefix: '/admin/pricing',        capability: 'manage_prices'  },
   { prefix: '/admin/stats-preview',  capability: 'view_stats'     },
   { prefix: '/admin/stats',          capability: 'view_stats'     },
   { prefix: '/admin/products/new',   capability: 'manage_products' },

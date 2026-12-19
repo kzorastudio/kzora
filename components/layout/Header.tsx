@@ -217,7 +217,7 @@ export function Header() {
   const pathname  = usePathname()
   const storedItemCount = useCartStore((s) => s.itemCount())
   const openCart  = useCartStore((s) => s.openCart)
-  const { currency, setCurrency } = useCurrencyStore()
+  const { currency, setCurrency, usdAllowed } = useCurrencyStore()
 
   const [scrolled,    setScrolled]    = useState(false)
   const [searchOpen,  setSearchOpen]  = useState(false)
@@ -354,7 +354,8 @@ export function Header() {
 
             {/* Actions */}
             <div className="flex items-center gap-1 md:gap-2 shrink-0">
-              {/* Currency switcher */}
+              {/* Currency switcher — only while the store owner shows the dollar */}
+              {usdAllowed && <>
               <div className="hidden md:flex items-center bg-black/5 backdrop-blur-sm rounded-full p-[1.5px] border border-[#E8E3DB]/40 ml-2 transition-all">
                 <button
                   type="button"
@@ -385,6 +386,7 @@ export function Header() {
               >
                 {currency === 'USD' ? '$' : 'ل.س'}
               </button>
+              </>}
 
               <button
                 type="button"
