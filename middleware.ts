@@ -28,6 +28,7 @@ const PAGE_RULES: { prefix: string; capability: Capability }[] = [
   { prefix: '/admin/homepage',       capability: 'manage_content' },
   { prefix: '/admin/navigation',     capability: 'manage_content' },
   { prefix: '/admin/pages',          capability: 'manage_content' },
+  { prefix: '/admin/shipping-batches', capability: 'print_orders' },
   { prefix: '/admin/shipping',       capability: 'manage_content' },
   { prefix: '/admin/orders/print',   capability: 'print_orders'   },
   { prefix: '/admin/staff-orders',   capability: 'create_staff_orders' },

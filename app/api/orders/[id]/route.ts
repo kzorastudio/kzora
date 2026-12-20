@@ -6,6 +6,7 @@ import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
 import type { OrderStatus } from '@/types'
 import { normalizePhone } from '@/lib/utils'
 import { sendPurchaseEvent } from '@/lib/metaCapi'
+import { flagCancelledOrder, unflagCancelledOrder } from '@/lib/customerFlags'
 
 // ─── GET /api/orders/[id] ─────────────────────────────────────────────────────
 // Admin only. Returns full order with items and status history.
@@ -274,6 +275,14 @@ export async function PUT(
         } catch (stockErr) {
           console.error('[ORDER_UPDATE_API] Stock transition soft fail:', stockErr)
         }
+      }
+
+      // «ملغي مرتجع» → the customer's next website order must be prepaid (Sham Cash).
+      // Un-cancelling drops the automatic flag again. Both soft-fail.
+      if (status === 'cancelled' && currentOrder.status !== 'cancelled') {
+        await flagCancelledOrder(updatedOrder as any, session)
+      } else if (currentOrder.status === 'cancelled' && status !== 'cancelled') {
+        await unflagCancelledOrder(updatedOrder as any, session)
       }
 
       // Loyalty Points Logic

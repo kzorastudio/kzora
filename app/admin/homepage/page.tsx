@@ -609,6 +609,7 @@ export default function HomepagePage() {
                         ['sham_cash_stack_coupon', 'الكوبون'],
                         ['sham_cash_stack_loyalty', 'حسم الولاء'],
                         ['sham_cash_stack_multi', 'حسم القطع المتعددة'],
+                        ['sham_cash_for_refused', 'الزبون الذي رفض استلام طلب سابق أو أُلغي له طلب (ملغي مرتجع)'],
                       ] as const).map(([key, label]) => (
                         <label key={key} className="flex items-center gap-2 text-sm font-arabic text-on-surface cursor-pointer">
                           <input

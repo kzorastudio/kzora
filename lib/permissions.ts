@@ -65,8 +65,12 @@ export type Capability =
   | 'view_all_orders'
   /** Create manual (staff) orders. */
   | 'create_staff_orders'
-  /** Bulk printing / print-data endpoints. */
+  /** Bulk printing / print-data endpoints, and shipping batches (دفعات الشحن). */
   | 'print_orders'
+  /** «رفض الاستلام»: cancel an order and flag the customer's phone (prepay only). */
+  | 'flag_customers'
+  /** Remove a «رفض الاستلام» flag (store owner only). */
+  | 'unflag_customers'
   /** Add, remove, or change the role of admins. */
   | 'manage_admins'
   /** Turn discount codes on/off for the whole store (store owner only). */
@@ -78,12 +82,14 @@ const CAPABILITIES: Record<AdminRole, Capability[]> = {
   super_admin: [
     'view_dashboard', 'view_stats', 'view_products', 'manage_products',
     'manage_catalog', 'manage_content', 'view_all_orders', 'create_staff_orders',
-    'print_orders', 'manage_admins', 'toggle_coupons', 'manage_prices',
+    'print_orders', 'manage_admins', 'toggle_coupons',
+    'flag_customers', 'unflag_customers', 'manage_prices',
   ],
   // Deliberately without view_stats: revenue and sales totals stay with the owner.
   manager: [
     'view_dashboard', 'view_products', 'manage_products', 'manage_catalog',
     'manage_content', 'view_all_orders', 'create_staff_orders', 'print_orders',
+    'flag_customers',
   ],
   // Exactly what these accounts can do today: the products pages and their own
   // manual orders — nothing else appears in their menu.

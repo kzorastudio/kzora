@@ -76,7 +76,7 @@ export default function DeleteOrderModal({
                   ملغي مرتجع (إرجاع للمخزون وحفظ بيانات الزبون)
                 </span>
                 <span className="text-xs font-arabic text-secondary leading-relaxed">
-                  تحويل حالة الطلب إلى <strong>«ملغي مرتجع»</strong> وإعادة الكميات للمخزون مع <strong>بقاء بيانات الزبون وسجل الطلب كاملاً</strong>.
+                  تحويل حالة الطلب إلى <strong>«ملغي مرتجع»</strong> وإعادة الكميات للمخزون مع <strong>بقاء بيانات الزبون وسجل الطلب كاملاً</strong>. وطلب الزبون القادم من الموقع يكون بالدفع المسبق (شام كاش) فقط.
                 </span>
               </div>
             </button>

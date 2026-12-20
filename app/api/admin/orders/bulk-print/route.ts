@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
+import { deleteBatches, fetchOrdersForSnapshot, recordBatches } from '@/lib/shippingBatchesServer'
 
 /** Printing a label means the parcel is on its way, so these statuses advance to
  *  'shipped'. 'delivered' and 'cancelled' are final states and are never touched. */
@@ -31,19 +32,53 @@ export async function POST(request: NextRequest) {
 
     const now = new Date().toISOString()
 
-    const { data, error } = await supabaseAdmin
-      .from('orders')
-      .update({
-        printed:     true,
-        printed_at:  now,
-        printed_by_id: auth.session.id,
-      })
-      .in('id', ids)
-      .select('id')
+    // ── Shipping batch (دفعة الشحن) ────────────────────────────────────────────
+    // Orders printed here for the first time are saved as a batch per shipping
+    // company, with a snapshot of each order as printed, so later edits can be
+    // listed under «تغيّر بعد الإرسال». Already-printed orders (a reprint) and
+    // cancelled ones are not added again. Soft-fail: a missing table (SQL not run
+    // yet) or any error here leaves the print itself working exactly as before.
+    let batches = 0
+    let batchesReady = true
+    let batchIds: string[] = []
+    try {
+      const firstPrint = (await fetchOrdersForSnapshot(ids))
+        .filter((o) => !o.printed && o.status !== 'cancelled')
+      const source = body?.source === 'batch' ? 'batch' : 'selection'
+      const r = await recordBatches(firstPrint, { id: auth.session.id, name: auth.session.name }, source)
+      batches = r.saved
+      batchesReady = r.ready
+      batchIds = r.batchIds
+    } catch (e) {
+      console.error('Bulk print batch soft fail:', e)
+    }
 
-    if (error) {
-      console.error('Bulk print update error:', error)
-      return NextResponse.json({ error: 'تعذر تحديث حالة الطباعة' }, { status: 500 })
+    // A whole company's batch can be long: update in chunks so the id list stays
+    // under URL limits.
+    const CHUNK = 150
+    const chunks: string[][] = []
+    for (let i = 0; i < ids.length; i += CHUNK) chunks.push(ids.slice(i, i + CHUNK))
+
+    const updatedIds: string[] = []
+    for (const part of chunks) {
+      const { data, error } = await supabaseAdmin
+        .from('orders')
+        .update({
+          printed:     true,
+          printed_at:  now,
+          printed_by_id: auth.session.id,
+        })
+        .in('id', part)
+        .select('id')
+
+      if (error) {
+        console.error('Bulk print update error:', error)
+        // Nothing printed yet → drop the batch, so a retry doesn't save it twice.
+        // (If an earlier chunk already went through, keep it: those orders are printed.)
+        if (updatedIds.length === 0) await deleteBatches(batchIds)
+        return NextResponse.json({ error: 'تعذر تحديث حالة الطباعة' }, { status: 500 })
+      }
+      updatedIds.push(...(data ?? []).map((o: { id: string }) => o.id))
     }
 
     // ── Advance to "shipped" ───────────────────────────────────────────────────
@@ -51,30 +86,32 @@ export async function POST(request: NextRequest) {
     // turn a successful print into an error for the user.
     let shipped = 0
     try {
-      const { data: advanced } = await supabaseAdmin
-        .from('orders')
-        .update({ status: 'shipped', updated_at: now })
-        .in('id', ids)
-        .in('status', ADVANCES_TO_SHIPPED)   // never touches delivered/cancelled
-        .select('id')
+      for (const part of chunks) {
+        const { data: advanced } = await supabaseAdmin
+          .from('orders')
+          .update({ status: 'shipped', updated_at: now })
+          .in('id', part)
+          .in('status', ADVANCES_TO_SHIPPED)   // never touches delivered/cancelled
+          .select('id')
 
-      const advancedIds = (advanced ?? []).map((o: { id: string }) => o.id)
-      shipped = advancedIds.length
+        const advancedIds = (advanced ?? []).map((o: { id: string }) => o.id)
+        shipped += advancedIds.length
 
-      if (advancedIds.length > 0) {
-        await supabaseAdmin
-          .from('order_status_history')
-          .insert(advancedIds.map((orderId) => ({
-            order_id:   orderId,
-            status:     'shipped',
-            changed_at: now,
-          })))
+        if (advancedIds.length > 0) {
+          await supabaseAdmin
+            .from('order_status_history')
+            .insert(advancedIds.map((orderId) => ({
+              order_id:   orderId,
+              status:     'shipped',
+              changed_at: now,
+            })))
+        }
       }
     } catch (e) {
       console.error('Bulk print status advance soft fail:', e)
     }
 
-    return NextResponse.json({ success: true, updated: data?.length ?? 0, shipped })
+    return NextResponse.json({ success: true, updated: updatedIds.length, shipped, batches, batchesReady })
   } catch (err) {
     console.error('Bulk print unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

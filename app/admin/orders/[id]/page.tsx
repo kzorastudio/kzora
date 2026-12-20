@@ -19,7 +19,9 @@ import RequestReviewButton from './RequestReviewButton'
 import ConfirmReservationButton from './ConfirmReservationButton'
 import PaymentMethodEditor from './PaymentMethodEditor'
 import { requireAdmin } from '@/lib/adminGuard'
-import { isOwnOrdersOnly, normalizeRole, ROLE_SHORT_LABELS } from '@/lib/permissions'
+import { can, isOwnOrdersOnly, normalizeRole, ROLE_SHORT_LABELS } from '@/lib/permissions'
+import { getActiveFlag, FLAG_REASON_LABELS } from '@/lib/customerFlags'
+import { RefusedDeliveryButton, RemoveFlagButton } from './RefusedDeliveryButton'
 import { mediaUrl } from '@/lib/cloudinaryUrl'
 
 interface OrderDetailPageProps {
@@ -115,6 +117,10 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
   const shippingName = deliveryType === 'delivery' ? 'توصيل عادي (حلب)' : (await getShippingMethodName(order.shipping_company || ''))
   const loyalty = await getCustomerLoyalty(order.customer_phone)
 
+  // «رفض الاستلام» (fails open to null before supabase/add_shipping_batches.sql runs)
+  const canFlag = can(session.role, 'flag_customers')
+  const flag = canFlag ? await getActiveFlag(order.customer_phone) : null
+
   // Once the order is on its way, staff can ask the customer for a review of what they bought.
   const canRequestReview = order.status === 'shipped' || order.status === 'delivered'
   const reviewProducts = canRequestReview ? await getReviewProducts(order) : []
@@ -179,8 +185,20 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
               />
             )}
             <CopyOrderButton order={order} />
+            {canFlag && !flag && <RefusedDeliveryButton orderId={order.id} alreadyCancelled={order.status === 'cancelled'} />}
           </div>
         </div>
+
+        {flag && (
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-red-50 border border-red-200 text-sm font-arabic text-red-800">
+            <span className="flex-1 min-w-[200px] leading-relaxed">
+              🚫 هذا الزبون {FLAG_REASON_LABELS[flag.reason] ?? FLAG_REASON_LABELS.refused_delivery}
+              {flag.order_number && <> (<span dir="ltr">{flag.order_number}</span>)</>}
+              . طلبه من الموقع يجب أن يكون بالدفع المسبق عبر شام كاش.
+            </span>
+            {can(session.role, 'unflag_customers') && <RemoveFlagButton phone={flag.phone} />}
+          </div>
+        )}
 
         {/* Main layout: two columns */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">

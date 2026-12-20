@@ -17,30 +17,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'لم يتم تحديد أي طلبات' }, { status: 400 })
     }
 
-    const { data: orders, error } = await supabaseAdmin
-      .from('orders')
-      .select(`
-        *,
-        items:order_items(
+    // In chunks: a whole company's batch can be too long for one URL.
+    const orders: any[] = []
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await supabaseAdmin
+        .from('orders')
+        .select(`
           *,
-          product:products(
-            id,
-            name,
-            category_id,
-            is_published,
-            category:categories(id, name_ar, slug)
+          items:order_items(
+            *,
+            product:products(
+              id,
+              name,
+              category_id,
+              is_published,
+              category:categories(id, name_ar, slug)
+            )
           )
-        )
-      `)
-      .in('id', ids)
-      .order('created_at', { ascending: false })
+        `)
+        .in('id', ids.slice(i, i + 150))
 
-    if (error) {
-      console.error('Print-data fetch error:', error)
-      return NextResponse.json({ error: 'تعذر جلب بيانات الطلبات' }, { status: 500 })
+      if (error) {
+        console.error('Print-data fetch error:', error)
+        return NextResponse.json({ error: 'تعذر جلب بيانات الطلبات' }, { status: 500 })
+      }
+      orders.push(...(data ?? []))
     }
+    orders.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
-    return NextResponse.json({ orders: orders ?? [] })
+    return NextResponse.json({ orders })
   } catch (err) {
     console.error('Print-data unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

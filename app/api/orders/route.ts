@@ -4,11 +4,12 @@ import { isUsdShownLive } from '@/lib/currencySettings'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { autoDeliverShippedOrders } from '@/lib/autoDeliver'
-import { shamCashDiscountSyp, toUsdAtOrderRatio, orderConsentText, consentAppliesTo } from '@/lib/orderExtras'
+import { shamCashDiscountSyp, configuredShamCashDiscountSyp, toUsdAtOrderRatio, orderConsentText, consentAppliesTo } from '@/lib/orderExtras'
 import { supabaseAdminLive as supabaseAdmin, areCouponsEnabled } from '@/lib/supabase'
 import type { CreateOrderPayload } from '@/types'
 import { revalidatePath } from 'next/cache'
 import { normalizePhone } from '@/lib/utils'
+import { isPrepayRequired, PREPAY_REQUIRED_MESSAGE } from '@/lib/customerFlags'
 import { sendPurchaseEvent } from '@/lib/metaCapi'
 import { isArabicTripleName } from '@/lib/validators'
 import { generateRandomOrderNumber } from '@/lib/orderNumber'
@@ -136,6 +137,13 @@ export async function POST(request: NextRequest) {
     }
     if (delivery_type === 'shipping' && !shipping_company) {
       return NextResponse.json({ error: 'يرجى اختيار شركة الشحن' }, { status: 400 })
+    }
+
+    // «رفض الاستلام»: a phone flagged after refusing a parcel must prepay with
+    // Sham Cash. Enforced here, not just hidden in the form. Fails open when the
+    // flag table does not exist yet (see lib/customerFlags.ts).
+    if (payment_method !== 'sham_cash' && (await isPrepayRequired(customer.phone))) {
+      return NextResponse.json({ error: PREPAY_REQUIRED_MESSAGE, code: 'PREPAY_REQUIRED' }, { status: 400 })
     }
 
     // ── Step 1: Fetch DB products ──────────────────────────────────────────────
@@ -462,6 +470,9 @@ export async function POST(request: NextRequest) {
       coupon:  discountSyp > 0,
       loyalty: loyaltyDiscountSyp > 0,
       multi:   multiItemDiscountSyp > 0,
+      refused: payment_method === 'sham_cash' && configuredShamCashDiscountSyp(settings) > 0 && settings?.sham_cash_for_refused === false
+        ? await isPrepayRequired(customer.phone)
+        : false,
     })
     const shamCashDiscUsd = toUsdAtOrderRatio(shamCashDiscSyp, subtotalSyp, subtotalUsd)
 

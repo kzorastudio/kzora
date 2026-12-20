@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
+import Link from 'next/link'
 import AdminHeader from '@/components/admin/AdminHeader'
 import OrderTable from '@/components/admin/OrderTable'
 import { Search, Printer, X, ChevronDown } from 'lucide-react'
@@ -245,6 +246,7 @@ export default function OrdersPage() {
     const ids = Array.from(selectedIds)
     if (ids.length === 0) { toast.error('حدد طلباً واحداً على الأقل'); return }
     sessionStorage.setItem('print_order_ids', JSON.stringify(ids))
+    sessionStorage.setItem('print_job_kind', 'selection')
     window.open('/admin/orders/print', '_blank')
   }
 
@@ -347,6 +349,9 @@ export default function OrdersPage() {
               {orders.length > 0 && orders.every((o) => selectedIds.has(o.id)) ? 'إلغاء تحديد الصفحة' : 'تحديد كل الصفحة'}
             </button>
             <span className="text-xs font-arabic text-secondary">محدد: {selectedIds.size}</span>
+            <Link href="/admin/shipping-batches" className="text-xs font-arabic text-primary hover:underline">
+              لطباعة كل طلبات شركة دفعة واحدة: «دفعات الشحن»
+            </Link>
             {selectedIds.size > 0 && (
               <button onClick={() => setSelectedIds(new Set())} className="text-xs font-arabic text-secondary hover:text-error flex items-center gap-1 transition">
                 <X size={12} /> مسح التحديد

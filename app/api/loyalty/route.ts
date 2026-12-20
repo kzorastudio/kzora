@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { unstable_noStore as noStore } from 'next/cache'
 import { supabaseAdmin } from '@/lib/supabase'
 import { normalizePhone } from '@/lib/utils'
+import { isPrepayRequired } from '@/lib/customerFlags'
 
 // ─── GET /api/loyalty?phone=xxx ───────────────────────────────────────────────
 // Public. Returns loyalty status for a customer phone number.
@@ -55,6 +56,8 @@ export async function GET(request: NextRequest) {
       has_discount: hasDiscount,
       discount_amount: hasDiscount ? 1000 : 0,
       total_points: allPoints.length,
+      // «رفض الاستلام»: this phone must prepay with Sham Cash (hides cash on delivery).
+      prepay_required: await isPrepayRequired(phone),
     })
   } catch (err) {
     console.error('Loyalty GET unexpected error:', err)

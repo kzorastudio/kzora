@@ -20,6 +20,7 @@ const BREADCRUMB_MAP: Record<string, string> = {
   '/admin/homepage':   'الصفحة الرئيسية',
   '/admin/pages':      'الصفحات',
   '/admin/shipping':   'شركات الشحن',
+  '/admin/shipping-batches': 'دفعات الشحن',
   '/admin/navigation': 'إدارة التنقل',
   '/admin/users':      'المدراء والموظفين',
 }

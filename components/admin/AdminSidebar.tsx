@@ -21,6 +21,7 @@ import {
   Users,
   ClipboardList,
   BarChart3,
+  PackageCheck,
   Coins,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/admin/products',   label: 'المنتجات',         icon: Package,          exact: false, capability: 'view_products' },
   { href: '/admin/pricing',    label: 'الأسعار والعملة',  icon: Coins,            exact: false, capability: 'manage_prices' },
   { href: '/admin/orders',     label: 'الطلبات',          icon: ShoppingBag,      exact: false, capability: 'view_all_orders' },
+  { href: '/admin/shipping-batches', label: 'دفعات الشحن', icon: PackageCheck, exact: false, capability: 'print_orders' },
   { href: '/admin/staff-orders', label: 'الطلبيات اليدوية', icon: ClipboardList,  exact: false, capability: 'create_staff_orders' },
   { href: '/admin/users',      label: 'الموظفين',        icon: Users,            exact: false, capability: 'manage_admins' },
   { href: '/admin/categories', label: 'الأقسام',          icon: FolderOpen,       exact: false, capability: 'manage_catalog' },

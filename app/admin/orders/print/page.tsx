@@ -9,6 +9,16 @@ import { LabelPage, ReceiptBody, isElectroOrder, LABEL_W_MM, LABEL_H_MM, LABEL_P
 
 type PrintMode = 'label' | 'a4'
 
+/**
+ * How this print job was opened (sessionStorage 'print_job_kind'):
+ *  - 'selection' (default): orders picked on the orders page.
+ *  - 'batch':  «طباعة دفعة» on the shipping-batches page — saved as a batch on confirm.
+ *  - 'reprint': a batch reopened, or «الإيصالات المعدّلة فقط». These orders were
+ *    already sent, so there is no confirm button: confirming would overwrite
+ *    their print time and open a new batch.
+ */
+type JobKind = 'selection' | 'batch' | 'reprint'
+
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
@@ -20,6 +30,7 @@ export default function PrintPreparationPage() {
   const [confirming, setConfirming] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [printMode, setPrintMode] = useState<PrintMode>('label')
+  const [jobKind, setJobKind] = useState<JobKind>('selection')
 
   const [loadedAt, setLoadedAt] = useState<Date | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -72,6 +83,8 @@ export default function PrintPreparationPage() {
       setLoading(false)
       return
     }
+    const kind = sessionStorage.getItem('print_job_kind')
+    if (kind === 'batch' || kind === 'reprint') setJobKind(kind)
     idsRef.current = stored
     setIds(stored)
     loadOrders()
@@ -119,7 +132,7 @@ export default function PrintPreparationPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Only what was actually on the labels — not deleted or cancelled picks.
-        body: JSON.stringify({ ids: orders.map((o) => o.id) }),
+        body: JSON.stringify({ ids: orders.map((o) => o.id), source: jobKind === 'batch' ? 'batch' : 'selection' }),
       })
       if (!res.ok) throw new Error()
       const data = await res.json().catch(() => ({}))
@@ -128,8 +141,10 @@ export default function PrintPreparationPage() {
           ? `تم حفظ الطباعة، وتحويل ${data.shipped} طلب إلى «تم الشحن»`
           : 'تم حفظ حالة الطباعة بنجاح'
       )
+      if (data.batches > 0) toast.success('تم حفظ الدفعة في «دفعات الشحن»')
       sessionStorage.removeItem('print_order_ids')
-      router.push('/admin/orders')
+      sessionStorage.removeItem('print_job_kind')
+      router.push(jobKind === 'batch' ? '/admin/shipping-batches' : '/admin/orders')
     } catch {
       toast.error('تعذر حفظ حالة الطباعة')
     } finally {
@@ -154,7 +169,7 @@ export default function PrintPreparationPage() {
       <div className="no-print sticky top-0 z-50 bg-white border-b border-gray-300 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-base font-arabic font-black text-gray-900">
-            تجهيز طباعة {orders.length} طلب — {orders.length} ملصق بالضبط
+            {jobKind === 'reprint' ? 'إعادة طباعة' : 'تجهيز طباعة'} {orders.length} طلب — {orders.length} ملصق بالضبط
           </span>
 
           <div className="flex items-center bg-gray-100 p-1 rounded-xl border border-gray-300">
@@ -195,6 +210,7 @@ export default function PrintPreparationPage() {
           >
             {printing ? <Loader2 className="animate-spin" size={18} /> : <Printer size={18} />} بدء الطباعة الأن
           </button>
+          {jobKind !== 'reprint' && (
           <button
             onClick={handleConfirm}
             disabled={confirming}
@@ -203,14 +219,16 @@ export default function PrintPreparationPage() {
             {confirming ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
             تأكيد نجاح الطباعة وحفظ الحالة
           </button>
+          )}
           <button
             onClick={() => {
               sessionStorage.removeItem('print_order_ids')
-              router.push('/admin/orders')
+              sessionStorage.removeItem('print_job_kind')
+              router.push(jobKind === 'selection' ? '/admin/orders' : '/admin/shipping-batches')
             }}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gray-200 text-gray-800 text-sm font-arabic font-bold hover:bg-gray-300 transition"
           >
-            <XCircle size={16} /> إلغاء وتراجع
+            <XCircle size={16} /> {jobKind === 'reprint' ? 'إغلاق' : 'إلغاء وتراجع'}
           </button>
         </div>
       </div>
