@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Printer, Loader2, RefreshCw, History } from 'lucide-react'
+import { Printer, Loader2, RefreshCw, History, Info, ChevronDown } from 'lucide-react'
 import AdminHeader from '@/components/admin/AdminHeader'
 import type { ChangedOrder } from '@/lib/shippingBatches'
 import { CompanyChanges, SqlNote, openPrint } from './shared'
@@ -132,6 +132,8 @@ export default function ShippingBatchesPage() {
           </button>
         </div>
 
+        <Guide />
+
         {data && !data.ready && <SqlNote />}
 
         {!data && loading && (
@@ -197,11 +199,24 @@ export default function ShippingBatchesPage() {
             })}
           </div>
         )}
+        {data && (
+          <Hint>
+            <b className="text-on-surface">جاهز للإرسال</b> = طلبات «مؤكد» لم تُطبع بعد.{' '}
+            <b className="text-on-surface">غير مؤكد</b> = طلبات «قيد الانتظار»، لا تُطبع إلا إذا اخترت «ضمّ غير المؤكدة أيضاً».{' '}
+            <b className="text-on-surface">تغيّر بعد الإرسال</b> = طلبات عدّلتها أو ألغيتها بعد أن طُبعت وذهبت للشركة.
+          </Hint>
+        )}
 
         {/* Changed after sending */}
         {data?.ready && (
           <section className="flex flex-col gap-3">
-            <h2 className="text-base font-arabic font-bold text-on-surface">تغيّر بعد الإرسال</h2>
+            <div>
+              <h2 className="text-base font-arabic font-bold text-on-surface">تغيّر بعد الإرسال</h2>
+              <Hint className="mt-0.5">
+                طلبات تغيّر مبلغها أو قطعها أو عنوانها أو شركتها، أو أُلغيت، بعد أن أُرسلت للشركة. اضغط «نسخ رسالة لموظف الشحن» والصقها على واتساب الشركة،
+                واطبع الإيصالات المعدّلة إذا لزم، ثم اضغط «تم إبلاغ الشركة ✓» لتختفي من هنا.
+              </Hint>
+            </div>
             {changedByCompany.length === 0 ? (
               <p className="text-sm font-arabic text-secondary bg-surface-container-lowest rounded-2xl shadow-ambient p-5">
                 لا توجد تغييرات لم تُبلَّغ في دفعات آخر {data.windowDays} يوماً.
@@ -228,6 +243,9 @@ export default function ShippingBatchesPage() {
             <h2 className="flex items-center gap-2 text-base font-arabic font-bold text-on-surface">
               <History size={17} className="text-secondary" /> سجل الدفعات
             </h2>
+            <Hint className="-mt-2">
+              كل طباعة مؤكدة تُحفظ هنا كدفعة مرقّمة لكل شركة. «فتح» يعرض طلبات الدفعة وحالتها الآن، و«طباعة» يعيد طباعة إيصالاتها كما هي.
+            </Hint>
             {data.history.length === 0 ? (
               <p className="text-sm font-arabic text-secondary bg-surface-container-lowest rounded-2xl shadow-ambient p-5">
                 لا توجد دفعات بعد. أول طباعة تُحفظ هنا.
@@ -292,5 +310,49 @@ export default function ShippingBatchesPage() {
         )}
       </div>
     </div>
+  )
+}
+
+function Hint({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <p className={`text-[11px] font-arabic text-secondary leading-relaxed ${className}`}>{children}</p>
+}
+
+/** Short how-to, open the first time; open/closed is remembered on this device. */
+function Guide() {
+  const [open, setOpen] = useState(true)
+  useEffect(() => {
+    try { if (localStorage.getItem('kzora-batches-guide') === 'closed') setOpen(false) } catch { /* private mode */ }
+  }, [])
+  function toggle() {
+    const next = !open
+    setOpen(next)
+    try { localStorage.setItem('kzora-batches-guide', next ? 'open' : 'closed') } catch { /* private mode */ }
+  }
+  return (
+    <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest">
+      <button type="button" onClick={toggle} className="w-full flex items-center justify-between gap-2 px-4 py-3 text-sm font-arabic font-bold text-on-surface">
+        <span className="flex items-center gap-2"><Info size={16} className="text-primary" /> كيف تعمل هذه الصفحة؟</span>
+        <ChevronDown size={16} className={`text-secondary transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-4 pb-4 flex flex-col gap-2 text-xs font-arabic text-on-surface leading-relaxed">
+          <ol className="list-decimal pr-5 flex flex-col gap-1">
+            <li>
+              <b>وقت الإرسال:</b> اضغط «طباعة دفعة» للشركة، فتُجهَّز كل طلباتها المؤكدة التي لم تُطبع بعد. اطبع، ثم اضغط
+              «تأكيد نجاح الطباعة». عندها تُحفظ الدفعة برقم، وتصبح طلباتها «تم الشحن».
+            </li>
+            <li>
+              <b>عدّلت طلباً بعد إرساله؟</b> (المبلغ، القطع، العنوان، الشركة، أو ألغيته) يظهر تلقائياً في «تغيّر بعد الإرسال» أسفل الصفحة.
+            </li>
+            <li>
+              <b>أبلغ الشركة:</b> «نسخ رسالة لموظف الشحن» تكتب لك الرسالة جاهزة، الصقها على واتساب الشركة، ثم اضغط «تم إبلاغ الشركة ✓».
+            </li>
+          </ol>
+          <p className="text-secondary">
+            لم تنجح الطباعة؟ لا تضغط «تأكيد»، فلا يتغير شيء وتبقى الطلبات جاهزة لتطبعها مرة ثانية.
+          </p>
+        </div>
+      )}
+    </section>
   )
 }

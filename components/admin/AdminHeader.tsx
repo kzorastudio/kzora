@@ -50,6 +50,8 @@ function buildBreadcrumbs(pathname: string): { label: string; href: string }[] {
     if (!label && i > 0) {
       if (segments[i-1] === 'products') label = 'المنتجات'
       else if (segments[i-1] === 'orders') label = 'تفاصيل الطلب'
+      else if (segments[i-1] === 'shipping-batches') label = 'تفاصيل الدفعة'
+      else if (segments[i-1] === 'pricing') label = 'التفاصيل'
       else label = seg
     } else if (!label) {
       label = seg

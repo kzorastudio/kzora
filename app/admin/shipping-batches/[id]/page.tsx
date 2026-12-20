@@ -114,6 +114,13 @@ export default function ShippingBatchPage() {
         )}
 
         {data?.orders && (
+          <p className="text-[11px] font-arabic text-secondary leading-relaxed -mb-2">
+            طلبات هذه الدفعة كما طُبعت وأُرسلت. «المبلغ عند الطباعة» هو ما كتب على الإيصال، و«الحالة الآن» تبيّن ما حدث لكل طلب بعدها.
+            الطلب المكتوب بجانبه <b className="text-red-700">تغيّر</b> عُدّل أو أُلغي بعد الإرسال، فيجب إبلاغ الشركة به.
+          </p>
+        )}
+
+        {data?.orders && (
           <div className="bg-surface-container-lowest rounded-2xl shadow-ambient overflow-x-auto">
             <table className="w-full text-sm font-arabic">
               <thead>
