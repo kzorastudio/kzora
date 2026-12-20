@@ -9,6 +9,10 @@ import {
   companyOf,
   diffSnapshots,
   isMissingTable,
+  isReadyMode,
+  isStaffOrder,
+  DEFAULT_READY_MODE,
+  type ReadyMode,
   type ChangedOrder,
   type OrderSnapshot,
 } from './shippingBatches'
@@ -33,6 +37,17 @@ export async function fetchOrdersForSnapshot(ids: string[]): Promise<any[]> {
     all.push(...(data ?? []))
   }
   return all
+}
+
+/**
+ * The owner's choice of what counts as «جاهز للإرسال». `settable` is false until
+ * supabase/add_batch_ready_mode.sql has run (then the default is used).
+ */
+export async function getReadyMode(): Promise<{ mode: ReadyMode; settable: boolean }> {
+  const { data, error } = await db.from('homepage_settings').select('*').limit(1).maybeSingle()
+  if (error || !data || !('batch_ready_mode' in data)) return { mode: DEFAULT_READY_MODE, settable: false }
+  const v = (data as any).batch_ready_mode
+  return { mode: isReadyMode(v) ? v : DEFAULT_READY_MODE, settable: true }
 }
 
 /** True once supabase/add_shipping_batches.sql has run. */
@@ -84,7 +99,7 @@ export async function recordBatches(
             shipping_company: company,
             batch_number: (last?.batch_number ?? 0) + 1,
             order_count: list.length,
-            include_unconfirmed: list.some((o) => o.status === 'pending'),
+            include_unconfirmed: list.some((o) => o.status === 'pending' && !isStaffOrder(o)), // an unconfirmed WEBSITE order
             source,
             printed_by_id: admin.id || null,
             printed_by_name: admin.name || null,

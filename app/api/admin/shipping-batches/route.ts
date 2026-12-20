@@ -2,8 +2,9 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as db, fetchAllRows } from '@/lib/supabase'
-import { LOCAL_COMPANIES, companyOf, isMissingTable } from '@/lib/shippingBatches'
-import { loadChanges, CHANGES_WINDOW_DAYS, type BatchRow } from '@/lib/shippingBatchesServer'
+import { can } from '@/lib/permissions'
+import { LOCAL_COMPANIES, companyOf, isMissingTable, isReadyOrder } from '@/lib/shippingBatches'
+import { loadChanges, getReadyMode, CHANGES_WINDOW_DAYS, type BatchRow } from '@/lib/shippingBatchesServer'
 
 // ─── GET /api/admin/shipping-batches ─────────────────────────────────────────
 // Everything the «دفعات الشحن» page shows: one card per shipping company with
@@ -29,10 +30,11 @@ export async function GET(request: NextRequest) {
 
     // Unprinted, not yet shipped orders. A reservation (ghost order) is not
     // shippable until it is confirmed into a real order, so it is left out.
-    const open = await fetchAllRows<{ id: string; status: string; shipping_company: string | null; delivery_type: string | null; is_reservation: boolean | null }>(
+    const { mode, settable } = await getReadyMode()
+    const open = await fetchAllRows<{ id: string; status: string; shipping_company: string | null; delivery_type: string | null; is_reservation: boolean | null; created_by_admin_id: string | null }>(
       (from, to) => db
         .from('orders')
-        .select('id, status, shipping_company, delivery_type, is_reservation')
+        .select('id, status, shipping_company, delivery_type, is_reservation, created_by_admin_id')
         .eq('printed', false)
         .in('status', ['pending', 'confirmed'])
         .order('id')
@@ -47,7 +49,7 @@ export async function GET(request: NextRequest) {
     for (const o of open) {
       if (o.is_reservation) continue
       const c = bump(companyOf(o))
-      if (o.status === 'confirmed') c.ready++
+      if (isReadyOrder(o, mode)) c.ready++
       else c.unconfirmed++
     }
 
@@ -82,6 +84,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       ready,
       windowDays: CHANGES_WINDOW_DAYS,
+      readyMode: mode,
+      readyModeSettable: settable,
+      canSetReadyMode: can(auth.session.role, 'batch_settings'),
       companies,
       changed,
       history,

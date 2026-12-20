@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { Printer, Loader2, RefreshCw, History, Info, ChevronDown } from 'lucide-react'
 import AdminHeader from '@/components/admin/AdminHeader'
-import type { ChangedOrder } from '@/lib/shippingBatches'
+import { READY_MODES, READY_MODE_SQL_FILE, type ChangedOrder, type ReadyMode } from '@/lib/shippingBatches'
 import { CompanyChanges, SqlNote, openPrint } from './shared'
 
 interface CompanyCard {
@@ -35,6 +35,9 @@ interface Overview {
   companies: CompanyCard[]
   changed: ChangedOrder[]
   history: HistoryRow[]
+  readyMode: ReadyMode
+  readyModeSettable: boolean
+  canSetReadyMode: boolean
 }
 
 /** «18/12، 2:04 ص» — compact enough for the history table on a laptop or phone. */
@@ -134,6 +137,8 @@ export default function ShippingBatchesPage() {
 
         <Guide />
 
+        {data && <ReadyModeCard data={data} onSaved={load} />}
+
         {data && !data.ready && <SqlNote />}
 
         {!data && loading && (
@@ -176,6 +181,7 @@ export default function ShippingBatchesPage() {
                     </div>
                   </div>
 
+                  {data.readyMode !== 'all' && (
                   <label className="flex items-center gap-2 text-xs font-arabic text-secondary cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -185,6 +191,7 @@ export default function ShippingBatchesPage() {
                     />
                     ضمّ غير المؤكدة أيضاً
                   </label>
+                  )}
 
                   <button
                     onClick={() => printBatch(c)}
@@ -201,8 +208,10 @@ export default function ShippingBatchesPage() {
         )}
         {data && (
           <Hint>
-            <b className="text-on-surface">جاهز للإرسال</b> = طلبات «مؤكد» لم تُطبع بعد.{' '}
-            <b className="text-on-surface">غير مؤكد</b> = طلبات «قيد الانتظار»، لا تُطبع إلا إذا اخترت «ضمّ غير المؤكدة أيضاً».{' '}
+            <b className="text-on-surface">جاهز للإرسال</b> = {READY_TEXT[data.readyMode]}{' '}
+            {data.readyMode !== 'all' && (
+              <><b className="text-on-surface">غير مؤكد</b> = {data.readyMode === 'staff' ? 'طلبات الموقع' : 'الطلبات'} التي ما زالت «قيد الانتظار»، لا تُطبع إلا إذا اخترت «ضمّ غير المؤكدة أيضاً».{' '}</>
+            )}
             <b className="text-on-surface">تغيّر بعد الإرسال</b> = طلبات عدّلتها أو ألغيتها بعد أن طُبعت وذهبت للشركة.
           </Hint>
         )}
@@ -338,7 +347,7 @@ function Guide() {
         <div className="px-4 pb-4 flex flex-col gap-2 text-xs font-arabic text-on-surface leading-relaxed">
           <ol className="list-decimal pr-5 flex flex-col gap-1">
             <li>
-              <b>وقت الإرسال:</b> اضغط «طباعة دفعة» للشركة، فتُجهَّز كل طلباتها المؤكدة التي لم تُطبع بعد. اطبع، ثم اضغط
+              <b>وقت الإرسال:</b> اضغط «طباعة دفعة» للشركة، فتُجهَّز كل طلباتها الجاهزة التي لم تُطبع بعد. اطبع، ثم اضغط
               «تأكيد نجاح الطباعة». عندها تُحفظ الدفعة برقم، وتصبح طلباتها «تم الشحن».
             </li>
             <li>
@@ -352,6 +361,100 @@ function Guide() {
             لم تنجح الطباعة؟ لا تضغط «تأكيد»، فلا يتغير شيء وتبقى الطلبات جاهزة لتطبعها مرة ثانية.
           </p>
         </div>
+      )}
+    </section>
+  )
+}
+
+/** What «جاهز للإرسال» means under each choice — one line for the counters hint. */
+const READY_TEXT: Record<ReadyMode, string> = {
+  confirmed: 'طلبات «مؤكد» لم تُطبع بعد.',
+  staff: 'طلبات «مؤكد» + الطلبيات اليدوية، لم تُطبع بعد.',
+  all: 'كل طلب لم يُطبع بعد («مؤكد» أو «قيد الانتظار»).',
+}
+
+/** The owner picks what counts as «جاهز للإرسال»; everyone else sees the choice. */
+function ReadyModeCard({ data, onSaved }: { data: Overview; onSaved: () => void }) {
+  const [choice, setChoice] = useState<ReadyMode>(data.readyMode)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => { setChoice(data.readyMode) }, [data.readyMode])
+  const current = READY_MODES.find((m) => m.value === data.readyMode)!
+
+  async function save() {
+    setSaving(true)
+    try {
+      const res = await fetch('/api/admin/shipping-batches/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ready_mode: choice }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error || 'تعذر الحفظ')
+      toast.success('تم الحفظ')
+      onSaved()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'تعذر الحفظ')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Staff: just say which rule is in use.
+  if (!data.canSetReadyMode) {
+    return (
+      <Hint>
+        <b className="text-on-surface">ما الذي يُطبع في الدفعة؟</b> {current.title}: {current.text}
+      </Hint>
+    )
+  }
+
+  return (
+    <section className="bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3">
+      <div>
+        <h2 className="text-base font-arabic font-bold text-on-surface">ما الذي يُحسب «جاهز للإرسال»؟</h2>
+        <Hint className="mt-0.5">
+          اختر أي الطلبات تدخل تلقائياً في «طباعة دفعة». يمكنك تغييره في أي وقت، ولا يغيّر أي طلب، فقط ما يُطبع في الدفعة القادمة.
+        </Hint>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        {READY_MODES.map((m) => (
+          <label
+            key={m.value}
+            className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+              choice === m.value ? 'border-primary bg-primary/5' : 'border-outline-variant/40 hover:bg-surface-container'
+            } ${!data.readyModeSettable ? 'opacity-60 cursor-not-allowed' : ''}`}
+          >
+            <input
+              type="radio"
+              name="ready-mode"
+              className="mt-1 accent-primary"
+              checked={choice === m.value}
+              disabled={!data.readyModeSettable}
+              onChange={() => setChoice(m.value)}
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-arabic font-bold text-on-surface">
+                {m.title}{m.value === data.readyMode && <span className="text-[10px] font-normal text-primary mr-1.5">(المستعمل الآن)</span>}
+              </span>
+              <span className="text-[11px] font-arabic text-secondary leading-relaxed">{m.text}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {data.readyModeSettable ? (
+        choice !== data.readyMode && (
+          <button
+            onClick={save}
+            disabled={saving}
+            className="self-start flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-arabic font-bold hover:bg-primary/90 transition disabled:opacity-60"
+          >
+            {saving && <Loader2 size={15} className="animate-spin" />} حفظ الاختيار
+          </button>
+        )
+      ) : (
+        <Hint className="text-amber-800">
+          لتفعيل هذا الاختيار يجب تشغيل ملف <span dir="ltr">{READY_MODE_SQL_FILE}</span> مرة واحدة في Supabase. حتى ذلك الحين تُطبع الطلبات المؤكدة فقط.
+        </Hint>
       )}
     </section>
   )

@@ -71,6 +71,8 @@ export type Capability =
   | 'flag_customers'
   /** Remove a «رفض الاستلام» flag (store owner only). */
   | 'unflag_customers'
+  /** Choose what counts as «جاهز للإرسال» in دفعات الشحن (store owner only). */
+  | 'batch_settings'
   /** Add, remove, or change the role of admins. */
   | 'manage_admins'
   /** Turn discount codes on/off for the whole store (store owner only). */
@@ -83,7 +85,7 @@ const CAPABILITIES: Record<AdminRole, Capability[]> = {
     'view_dashboard', 'view_stats', 'view_products', 'manage_products',
     'manage_catalog', 'manage_content', 'view_all_orders', 'create_staff_orders',
     'print_orders', 'manage_admins', 'toggle_coupons',
-    'flag_customers', 'unflag_customers', 'manage_prices',
+    'flag_customers', 'unflag_customers', 'batch_settings', 'manage_prices',
   ],
   // Deliberately without view_stats: revenue and sales totals stay with the owner.
   manager: [

@@ -314,3 +314,45 @@ export function isMissingTable(error: { code?: string; message?: string } | null
 }
 
 export const BATCHES_SQL_FILE = 'supabase/add_shipping_batches.sql'
+
+// ─── What counts as «جاهز للإرسال» (the store owner chooses) ─────────────────
+
+/** confirmed = «مؤكد» only · staff = «مؤكد» + manual (staff) orders even when
+ *  «قيد الانتظار» · all = every unprinted order. */
+export type ReadyMode = 'confirmed' | 'staff' | 'all'
+export const DEFAULT_READY_MODE: ReadyMode = 'confirmed'
+export const READY_MODE_SQL_FILE = 'supabase/add_batch_ready_mode.sql'
+
+export const READY_MODES: { value: ReadyMode; title: string; text: string }[] = [
+  {
+    value: 'confirmed',
+    title: 'الطلبات المؤكدة فقط',
+    text: 'يُطبع الطلب فقط بعد أن تغيّر حالته إلى «مؤكد». الأكثر أماناً، لكن يجب تأكيد كل طلب قبل طباعته، حتى الطلبيات اليدوية.',
+  },
+  {
+    value: 'staff',
+    title: 'المؤكدة + الطلبيات اليدوية',
+    text: 'الطلبية اليدوية تُطبع مباشرة لأن الموظف أخذها بنفسه من الزبون. وطلب الموقع لا يُطبع إلا بعد تأكيده (بعد الاتصال بالزبون).',
+  },
+  {
+    value: 'all',
+    title: 'كل طلب لم يُطبع',
+    text: 'كل طلب جديد يُطبع، مؤكداً كان أو «قيد الانتظار»، من الموقع أو يدوي. الأسرع، لكن قد يُرسل طلب موقع لم يتصل به أحد.',
+  },
+]
+
+export function isReadyMode(v: unknown): v is ReadyMode {
+  return v === 'confirmed' || v === 'staff' || v === 'all'
+}
+
+/** A manual order made by staff in the admin (not from the website). */
+export function isStaffOrder(o: { created_by_admin_id?: string | null }): boolean {
+  return !!o.created_by_admin_id
+}
+
+/** Ready to send under `mode` (the order is already unprinted, pending or confirmed). */
+export function isReadyOrder(o: { status: string; created_by_admin_id?: string | null }, mode: ReadyMode): boolean {
+  if (o.status === 'confirmed') return true
+  if (o.status !== 'pending') return false
+  return mode === 'all' || (mode === 'staff' && isStaffOrder(o))
+}
