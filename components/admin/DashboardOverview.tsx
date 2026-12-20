@@ -15,6 +15,8 @@ type PeriodStats = {
   syp: number
   usd: number
   count: number
+  /** Pieces in those orders (exchanges at price 0 left out). */
+  pieces: number
   uniqueVisitors: number
 }
 
@@ -122,11 +124,20 @@ export default function DashboardOverview({ stats, showRevenue = true }: Dashboa
               طلبات
             </span>
           </div>
-          <div className="flex flex-col">
-            <span className="text-base sm:text-2xl font-label font-black text-[#1A1A1A]">
-              {currentStats.count}
-            </span>
-            <span className="text-[9px] sm:text-xs font-arabic text-[#9E9890] mt-1 truncate">إجمالي طلبات الفترة</span>
+          <div className="flex items-stretch gap-3 sm:gap-4">
+            <div className="flex flex-col min-w-0">
+              <span className="text-base sm:text-2xl font-label font-black text-[#1A1A1A]">
+                {currentStats.count}
+              </span>
+              <span className="text-[9px] sm:text-xs font-arabic text-[#9E9890] mt-1 truncate">طلب</span>
+            </div>
+            <div className="w-px bg-outline-variant/30" />
+            <div className="flex flex-col min-w-0">
+              <span className="text-base sm:text-2xl font-label font-black text-[#1A1A1A]">
+                {currentStats.pieces}
+              </span>
+              <span className="text-[9px] sm:text-xs font-arabic text-[#9E9890] mt-1 truncate">قطعة مباعة</span>
+            </div>
           </div>
           <div className="mt-3 pt-3 sm:mt-4 sm:pt-4 border-t border-divider text-[8px] sm:text-[9px] text-[#9E9890] truncate">
             حالة الطلبات نشطة/مستلمة

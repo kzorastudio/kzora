@@ -33,6 +33,7 @@ async function getDashboardStats() {
     { count: lowStockProducts },
     allOrders,
     visits,
+    orderItems,
   ] = await Promise.all([
     supabaseAdmin.from('products').select('id', { count: 'exact', head: true }),
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }),
@@ -42,14 +43,27 @@ async function getDashboardStats() {
     supabaseAdmin.from('products').select('id', { count: 'exact', head: true }).in('stock_status', ['low_stock', 'out_of_stock']),
     // Fetch all orders to compute timeframes in-memory (paginated to bypass the 1000-row cap)
     fetchAllRows((from, to) =>
-      supabaseAdmin.from('orders').select('total_syp, total_usd, shipping_fee_syp, shipping_fee_usd, status, created_at').order('created_at', { ascending: false }).range(from, to)
+      supabaseAdmin.from('orders').select('id, total_syp, total_usd, shipping_fee_syp, shipping_fee_usd, status, created_at').order('created_at', { ascending: false }).range(from, to)
     ),
     // Fetch last 30 days visits (paginated — PostgREST caps responses at 1000 rows, so
     // `.limit(100000)` alone silently truncated the real visit count)
     fetchAllRows((from, to) =>
       supabaseAdmin.from('site_visits').select('session_id, visited_at').gte('visited_at', last30d).order('visited_at', { ascending: true }).range(from, to)
     ),
+    // Pieces per order, for «قطعة» beside the order count (ordered by the unique id
+    // so pages never overlap or skip rows)
+    fetchAllRows((from, to) =>
+      supabaseAdmin.from('order_items').select('order_id, quantity, unit_price_syp, unit_price_usd').order('id', { ascending: true }).range(from, to)
+    ),
   ])
+
+  // Pieces sold per order. A piece priced 0 is an exchange (staff orders), not a
+  // sale — the same rule as «القطع المباعة» on the stats page.
+  const piecesByOrder = new Map<string, number>()
+  for (const it of orderItems as any[]) {
+    if (!(Number(it.unit_price_syp) > 0 && Number(it.unit_price_usd) > 0)) continue
+    piecesByOrder.set(it.order_id, (piecesByOrder.get(it.order_id) ?? 0) + Number(it.quantity || 0))
+  }
 
   // Filter function for visits
   const filterVisits = (since: Date) => visits.filter(v => new Date(v.visited_at) >= since)
@@ -81,10 +95,13 @@ async function getDashboardStats() {
     const syp = activeOrders.reduce((sum, o) => sum + netSyp(o), 0)
     const usd = activeOrders.reduce((sum, o) => sum + netUsd(o), 0)
 
+    const pieces = activeOrders.reduce((sum, o) => sum + (piecesByOrder.get(o.id) ?? 0), 0)
+
     return {
       syp,
       usd,
-      count: activeOrders.length
+      count: activeOrders.length,
+      pieces,
     }
   }
 
@@ -160,8 +177,8 @@ export default async function AdminDashboardPage() {
   // Sales figures never leave the server for a role that may not see them —
   // the overview is a client component, so hiding them in JSX alone would still
   // ship the numbers in the page payload.
-  const hideSales = <T extends { syp?: number; usd?: number; count?: number }>(p: T): T =>
-    ({ ...p, syp: 0, usd: 0, count: 0 })
+  const hideSales = <T extends { syp?: number; usd?: number; count?: number; pieces?: number }>(p: T): T =>
+    ({ ...p, syp: 0, usd: 0, count: 0, pieces: 0 })
   const stats = showRevenue ? fullStats : {
     ...fullStats,
     totalOrders: 0,
