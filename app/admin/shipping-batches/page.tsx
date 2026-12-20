@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Printer, Loader2, RefreshCw, History, Info, ChevronDown } from 'lucide-react'
+import { Printer, Loader2, RefreshCw, History, Info, ChevronDown, AlertTriangle, Settings } from 'lucide-react'
 import AdminHeader from '@/components/admin/AdminHeader'
 import { READY_MODES, READY_MODE_SQL_FILE, type ChangedOrder, type ReadyMode } from '@/lib/shippingBatches'
 import { CompanyChanges, SqlNote, openPrint } from './shared'
@@ -40,12 +40,12 @@ interface Overview {
   canSetReadyMode: boolean
 }
 
-/** «18/12، 2:04 ص» — compact enough for the history table on a laptop or phone. */
-function shortDate(iso: string): string {
+/** «18/12» and «2:04 ص» — the day over the time, narrow enough for a phone. */
+function shortDate(iso: string): { day: string; time: string } {
   const d = new Date(iso)
   const day = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Damascus' })
   const time = d.toLocaleTimeString('ar-SY-u-nu-latn', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Damascus' })
-  return `${day}، ${time}`
+  return { day, time }
 }
 
 export default function ShippingBatchesPage() {
@@ -114,6 +114,8 @@ export default function ShippingBatchesPage() {
     .map((c) => ({ company: c, list: (data?.changed ?? []).filter((x) => x.shipping_company === c.slug) }))
     .filter((g) => g.list.length > 0)
 
+  const totalChanged = changedByCompany.reduce((n, g) => n + g.list.length, 0)
+
   return (
     <div className="flex flex-col min-h-screen" dir="rtl">
       <AdminHeader />
@@ -123,7 +125,7 @@ export default function ShippingBatchesPage() {
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-arabic font-semibold text-on-surface">دفعات الشحن</h1>
             <p className="text-xs font-arabic text-secondary mt-0.5">
-              اطبع كل الطلبات الجاهزة لشركة بضغطة واحدة، وتابع ما تغيّر بعد إرسالها.
+              اطبع طلبات كل شركة بضغطة واحدة، وأبلغها إذا تغيّر طلب بعد إرساله.
             </p>
           </div>
           <button
@@ -137,8 +139,6 @@ export default function ShippingBatchesPage() {
 
         <Guide />
 
-        {data && <ReadyModeCard data={data} onSaved={load} />}
-
         {data && !data.ready && <SqlNote />}
 
         {!data && loading && (
@@ -147,92 +147,100 @@ export default function ShippingBatchesPage() {
           </div>
         )}
 
-        {/* Company cards */}
+        {/* Only when something needs the owner: orders that changed after they were sent. */}
+        {totalChanged > 0 && (
+          <a
+            href="#changes"
+            className="flex items-center gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 hover:bg-red-100 transition"
+          >
+            <AlertTriangle size={20} className="shrink-0" />
+            <span className="flex-1 text-sm font-arabic leading-relaxed">
+              <b>{totalChanged} {totalChanged === 1 ? 'طلب تغيّر' : 'طلبات تغيّرت'} بعد إرسالها</b>
+              {' '}({changedByCompany.map((g) => g.company.name.trim()).join('، ')}). اضغط هنا لإبلاغ الشركة.
+            </span>
+            <ChevronDown size={18} className="shrink-0" />
+          </a>
+        )}
+
+        {/* Company cards: one number, one button */}
         {data && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {data.companies.map((c) => {
               const include = !!withUnconfirmed[c.slug]
               const count = c.ready + (include ? c.unconfirmed : 0)
+              const canInclude = data.readyMode !== 'all' && c.unconfirmed > 0
               return (
-                <div key={c.slug} className="bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3">
+                <div
+                  key={c.slug}
+                  className={`bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3 ${count === 0 ? 'opacity-70' : ''}`}
+                >
                   <h2 className="text-base font-arabic font-bold text-on-surface">{c.name}</h2>
-                  <div className="flex flex-col gap-1.5 text-sm font-arabic">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-on-surface">
-                        <span className="h-2.5 w-2.5 rounded-full bg-green-600" /> جاهز للإرسال
-                      </span>
-                      <span className="font-bold text-on-surface">{c.ready}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-on-surface">
-                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> غير مؤكد
-                      </span>
-                      <span className="font-bold text-on-surface">{c.unconfirmed}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-on-surface">
-                        <span className="h-2.5 w-2.5 rounded-full bg-red-600" /> تغيّر بعد الإرسال
-                      </span>
-                      {c.changed > 0 ? (
-                        <a href={`#changes-${c.slug}`} className="font-bold text-red-700 underline">{c.changed}</a>
-                      ) : (
-                        <span className="font-bold text-on-surface">{data.ready ? 0 : '—'}</span>
-                      )}
-                    </div>
+
+                  <div className="flex flex-col items-center py-1">
+                    <span className={`text-4xl font-label font-black ${count > 0 ? 'text-on-surface' : 'text-secondary'}`}>{count}</span>
+                    <span className="text-xs font-arabic text-secondary mt-1">طلب جاهز للطباعة</span>
                   </div>
 
-                  {data.readyMode !== 'all' && (
-                  <label className="flex items-center gap-2 text-xs font-arabic text-secondary cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={include}
-                      onChange={(e) => setWithUnconfirmed((p) => ({ ...p, [c.slug]: e.target.checked }))}
-                      className="w-4 h-4 accent-primary"
-                    />
-                    ضمّ غير المؤكدة أيضاً
-                  </label>
+                  {count > 0 ? (
+                    <button
+                      onClick={() => printBatch(c)}
+                      disabled={busy !== null}
+                      className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-primary text-white text-sm font-arabic font-bold hover:bg-primary/90 transition disabled:opacity-50"
+                    >
+                      {busy === c.slug ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
+                      اطبع {count} طلب
+                    </button>
+                  ) : (
+                    <p className="text-center text-xs font-arabic text-secondary py-3 rounded-xl bg-surface-container">
+                      لا يوجد طلبات جاهزة
+                    </p>
                   )}
 
-                  <button
-                    onClick={() => printBatch(c)}
-                    disabled={count === 0 || busy !== null}
-                    className="mt-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-arabic font-bold hover:bg-primary/90 transition disabled:opacity-50"
-                  >
-                    {busy === c.slug ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
-                    طباعة دفعة {c.name.trim()} ({count})
-                  </button>
+                  {canInclude && (
+                    <label className="flex items-center gap-2 text-xs font-arabic text-secondary cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={include}
+                        onChange={(e) => setWithUnconfirmed((p) => ({ ...p, [c.slug]: e.target.checked }))}
+                        className="w-4 h-4 accent-primary"
+                      />
+                      + {c.unconfirmed} {data.readyMode === 'staff' ? 'من الموقع ' : ''}لم {c.unconfirmed === 1 ? 'يتأكد' : 'تتأكد'} بعد (ضمّها للطباعة)
+                    </label>
+                  )}
+
+                  {c.changed > 0 && (
+                    <a href={`#changes-${c.slug}`} className="text-xs font-arabic font-bold text-red-700 hover:underline">
+                      ⚠️ {c.changed} {c.changed === 1 ? 'طلب تغيّر' : 'طلبات تغيّرت'} بعد الإرسال، أبلغ الشركة ←
+                    </a>
+                  )}
                 </div>
               )
             })}
           </div>
         )}
+
         {data && (
-          <Hint>
-            <b className="text-on-surface">جاهز للإرسال</b> = {READY_TEXT[data.readyMode]}{' '}
-            {data.readyMode !== 'all' && (
-              <><b className="text-on-surface">غير مؤكد</b> = {data.readyMode === 'staff' ? 'طلبات الموقع' : 'الطلبات'} التي ما زالت «قيد الانتظار»، لا تُطبع إلا إذا اخترت «ضمّ غير المؤكدة أيضاً».{' '}</>
-            )}
-            <b className="text-on-surface">تغيّر بعد الإرسال</b> = طلبات عدّلتها أو ألغيتها بعد أن طُبعت وذهبت للشركة.
+          <Hint className="-mt-2">
+            <b className="text-on-surface">جاهز للطباعة</b> = {READY_TEXT[data.readyMode]}
           </Hint>
         )}
 
         {/* Changed after sending */}
         {data?.ready && (
-          <section className="flex flex-col gap-3">
+          <section id="changes" className="flex flex-col gap-3 scroll-mt-4">
             <div>
-              <h2 className="text-base font-arabic font-bold text-on-surface">تغيّر بعد الإرسال</h2>
+              <h2 className="text-base font-arabic font-bold text-on-surface">طلبات تغيّرت بعد إرسالها</h2>
               <Hint className="mt-0.5">
-                طلبات تغيّر مبلغها أو قطعها أو عنوانها أو شركتها، أو أُلغيت، بعد أن أُرسلت للشركة. اضغط «نسخ رسالة لموظف الشحن» والصقها على واتساب الشركة،
-                واطبع الإيصالات المعدّلة إذا لزم، ثم اضغط «تم إبلاغ الشركة ✓» لتختفي من هنا.
+                عدّلت أو ألغيت طلباً بعد أن طُبع وذهب للشركة؟ يظهر هنا وحده. أرسل الرسالة للشركة، ثم اضغط «أبلغت الشركة ✓».
               </Hint>
             </div>
             {changedByCompany.length === 0 ? (
               <p className="text-sm font-arabic text-secondary bg-surface-container-lowest rounded-2xl shadow-ambient p-5">
-                لا توجد تغييرات لم تُبلَّغ في دفعات آخر {data.windowDays} يوماً.
+                ✓ لا يوجد شيء لإبلاغه.
               </p>
             ) : (
               changedByCompany.map(({ company, list }) => (
-                <div key={company.slug} id={`changes-${company.slug}`}>
+                <div key={company.slug} id={`changes-${company.slug}`} className="scroll-mt-4">
                   <CompanyChanges
                     company={company.slug}
                     companyName={company.name}
@@ -246,56 +254,51 @@ export default function ShippingBatchesPage() {
           </section>
         )}
 
-        {/* History */}
+        {/* History, folded */}
         {data?.ready && (
-          <section className="flex flex-col gap-3">
-            <h2 className="flex items-center gap-2 text-base font-arabic font-bold text-on-surface">
-              <History size={17} className="text-secondary" /> سجل الدفعات
-            </h2>
-            <Hint className="-mt-2">
-              كل طباعة مؤكدة تُحفظ هنا كدفعة مرقّمة لكل شركة. «فتح» يعرض طلبات الدفعة وحالتها الآن، و«طباعة» يعيد طباعة إيصالاتها كما هي.
+          <Fold
+            title={<><History size={17} className="text-secondary" /> الدفعات السابقة ({data.history.length})</>}
+          >
+            <Hint>
+              كل طباعة مؤكدة تُحفظ هنا برقم لكل شركة. «فتح» يعرض طلبات الدفعة وحالتها الآن، و«طباعة» يعيد طباعة إيصالاتها كما هي.
             </Hint>
             {data.history.length === 0 ? (
-              <p className="text-sm font-arabic text-secondary bg-surface-container-lowest rounded-2xl shadow-ambient p-5">
-                لا توجد دفعات بعد. أول طباعة تُحفظ هنا.
-              </p>
+              <p className="text-sm font-arabic text-secondary">لا توجد دفعات بعد. أول طباعة تُحفظ هنا.</p>
             ) : (
-              <div className="bg-surface-container-lowest rounded-2xl shadow-ambient overflow-x-auto">
+              <div className="overflow-x-auto -mx-2 sm:-mx-4">
                 <table className="w-full text-sm font-arabic">
                   <thead>
                     <tr className="text-xs text-secondary border-b border-outline-variant/40">
-                      <th className="text-right font-medium px-4 py-3">التاريخ</th>
-                      <th className="text-right font-medium px-4 py-3">الشركة</th>
-                      <th className="text-right font-medium px-4 py-3">الدفعة</th>
-                      <th className="text-right font-medium px-4 py-3">الطلبات</th>
-                      <th className="text-right font-medium px-4 py-3">تغييرات لم تُبلَّغ</th>
-                      <th className="text-right font-medium px-4 py-3 hidden md:table-cell">طبعها</th>
-                      <th className="px-4 py-3" />
+                      <th className="text-right font-medium px-2 sm:px-4 py-3">التاريخ</th>
+                      <th className="text-right font-medium px-2 sm:px-4 py-3">الشركة</th>
+                      <th className="text-right font-medium px-2 sm:px-4 py-3">الطلبات</th>
+                      <th className="text-right font-medium px-2 sm:px-4 py-3 hidden sm:table-cell">الدفعة</th>
+                      <th className="text-right font-medium px-2 sm:px-4 py-3 hidden md:table-cell">طبعها</th>
+                      <th className="px-2 sm:px-4 py-3" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/20">
                     {data.history.map((b) => (
                       <tr key={b.id} className="text-on-surface">
-                        <td className="px-4 py-3 whitespace-nowrap">{shortDate(b.created_at)}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">{nameOf(b.shipping_company)}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-2 sm:px-4 py-3 whitespace-nowrap">
+                          {shortDate(b.created_at).day}
+                          <span className="block text-[11px] text-secondary">{shortDate(b.created_at).time}</span>
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 whitespace-nowrap">{nameOf(b.shipping_company)}</td>
+                        <td className="px-2 sm:px-4 py-3">
+                          <span className="whitespace-nowrap">{b.order_count}</span>
+                          {b.unreported != null && b.unreported > 0 && (
+                            <span className="block w-fit mt-0.5 rounded-lg px-1.5 py-0.5 text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">
+                              {b.unreported} لم يُبلَّغ
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2 sm:px-4 py-3 hidden sm:table-cell">
                           <span className="whitespace-nowrap">رقم {b.batch_number}</span>
                           {b.source === 'selection' && <span className="block text-[11px] text-secondary">طلبات محددة</span>}
                         </td>
-                        <td className="px-4 py-3">{b.order_count}</td>
-                        <td className="px-4 py-3">
-                          {b.unreported == null ? (
-                            <span className="text-secondary">—</span>
-                          ) : b.unreported > 0 ? (
-                            <span className="inline-block rounded-lg px-2 py-0.5 text-xs font-bold bg-red-50 text-red-700 border border-red-200">
-                              {b.unreported}
-                            </span>
-                          ) : (
-                            <span className="text-secondary">لا يوجد</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-secondary hidden md:table-cell">{b.printed_by_name || '—'}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-2 sm:px-4 py-3 whitespace-nowrap text-secondary hidden md:table-cell">{b.printed_by_name || '—'}</td>
+                        <td className="px-2 sm:px-4 py-3 whitespace-nowrap">
                           <div className="flex items-center gap-1.5 justify-end">
                             <Link href={`/admin/shipping-batches/${b.id}`} className="px-3 py-1.5 rounded-lg bg-surface-container text-xs font-bold hover:bg-surface-container-high transition">
                               فتح
@@ -303,9 +306,11 @@ export default function ShippingBatchesPage() {
                             <button
                               onClick={() => reprintBatch(b.id)}
                               disabled={busy !== null}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-container text-xs font-bold hover:bg-surface-container-high transition disabled:opacity-50"
+                              title="إعادة طباعة الدفعة"
+                              aria-label="إعادة طباعة الدفعة"
+                              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-surface-container text-xs font-bold hover:bg-surface-container-high transition disabled:opacity-50"
                             >
-                              {busy === b.id ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} طباعة
+                              {busy === b.id ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}<span className="hidden sm:inline">طباعة</span>
                             </button>
                           </div>
                         </td>
@@ -315,7 +320,14 @@ export default function ShippingBatchesPage() {
                 </table>
               </div>
             )}
-          </section>
+          </Fold>
+        )}
+
+        {/* Settings, folded, at the end (store owner only; others see the rule above the cards) */}
+        {data?.canSetReadyMode && (
+          <Fold title={<><Settings size={17} className="text-secondary" /> الإعدادات: ما الذي يُحسب جاهزاً للطباعة؟</>}>
+            <ReadyModeCard data={data} onSaved={load} />
+          </Fold>
         )}
       </div>
     </div>
@@ -326,39 +338,72 @@ function Hint({ children, className = '' }: { children: React.ReactNode; classNa
   return <p className={`text-[11px] font-arabic text-secondary leading-relaxed ${className}`}>{children}</p>
 }
 
-/** Short how-to, open the first time; open/closed is remembered on this device. */
+/** A closed section that opens on tap. */
+function Fold({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="bg-surface-container-lowest rounded-2xl shadow-ambient">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-sm font-arabic font-bold text-on-surface"
+      >
+        <span className="flex items-center gap-2">{title}</span>
+        <ChevronDown size={16} className={`text-secondary transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="px-4 pb-4 flex flex-col gap-3">{children}</div>}
+    </section>
+  )
+}
+
+function Step({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="h-5 w-5 shrink-0 rounded-full bg-primary text-white text-[11px] font-label font-bold flex items-center justify-center">{n}</span>
+      <span className="text-on-surface">{children}</span>
+    </span>
+  )
+}
+
+/** The three steps in one line; the full explanation opens on tap (remembered on this device). */
 function Guide() {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   useEffect(() => {
-    try { if (localStorage.getItem('kzora-batches-guide') === 'closed') setOpen(false) } catch { /* private mode */ }
+    try { if (localStorage.getItem('kzora-batches-guide-v2') === 'open') setOpen(true) } catch { /* private mode */ }
   }, [])
   function toggle() {
     const next = !open
     setOpen(next)
-    try { localStorage.setItem('kzora-batches-guide', next ? 'open' : 'closed') } catch { /* private mode */ }
+    try { localStorage.setItem('kzora-batches-guide-v2', next ? 'open' : 'closed') } catch { /* private mode */ }
   }
   return (
-    <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest">
-      <button type="button" onClick={toggle} className="w-full flex items-center justify-between gap-2 px-4 py-3 text-sm font-arabic font-bold text-on-surface">
-        <span className="flex items-center gap-2"><Info size={16} className="text-primary" /> كيف تعمل هذه الصفحة؟</span>
-        <ChevronDown size={16} className={`text-secondary transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+    <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest px-4 py-3 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-arabic">
+        <Step n={1}>اطبع طلبات الشركة</Step>
+        <span className="text-secondary">←</span>
+        <Step n={2}>أكّد أن الورق طلع</Step>
+        <span className="text-secondary">←</span>
+        <Step n={3}>تغيّر طلب؟ أبلغ الشركة</Step>
+        <button type="button" onClick={toggle} className="mr-auto flex items-center gap-1 text-secondary hover:text-on-surface">
+          <Info size={14} /> {open ? 'إخفاء الشرح' : 'شرح مفصل'}
+        </button>
+      </div>
       {open && (
-        <div className="px-4 pb-4 flex flex-col gap-2 text-xs font-arabic text-on-surface leading-relaxed">
+        <div className="pt-2 border-t border-outline-variant/30 flex flex-col gap-2 text-xs font-arabic text-on-surface leading-relaxed">
           <ol className="list-decimal pr-5 flex flex-col gap-1">
             <li>
-              <b>وقت الإرسال:</b> اضغط «طباعة دفعة» للشركة، فتُجهَّز كل طلباتها الجاهزة التي لم تُطبع بعد. اطبع، ثم اضغط
-              «تأكيد نجاح الطباعة». عندها تُحفظ الدفعة برقم، وتصبح طلباتها «تم الشحن».
+              <b>وقت الإرسال:</b> اضغط «اطبع» على بطاقة الشركة، فتُجهَّز كل طلباتها الجاهزة التي لم تُطبع بعد. اطبع، ثم اضغط
+              «الورق طلع تمام». عندها تُحفظ الدفعة برقم، وتصبح طلباتها «تم الشحن».
             </li>
             <li>
-              <b>عدّلت طلباً بعد إرساله؟</b> (المبلغ، القطع، العنوان، الشركة، أو ألغيته) يظهر تلقائياً في «تغيّر بعد الإرسال» أسفل الصفحة.
+              <b>عدّلت طلباً بعد إرساله؟</b> (المبلغ، القطع، العنوان، الشركة، أو ألغيته) يظهر شريط أحمر أعلى الصفحة، ويظهر الطلب في «طلبات تغيّرت بعد إرسالها».
             </li>
             <li>
-              <b>أبلغ الشركة:</b> «نسخ رسالة لموظف الشحن» تكتب لك الرسالة جاهزة، الصقها على واتساب الشركة، ثم اضغط «تم إبلاغ الشركة ✓».
+              <b>أبلغ الشركة:</b> «انسخ الرسالة» تكتب لك الرسالة جاهزة، الصقها على واتساب الشركة، ثم اضغط «أبلغت الشركة ✓».
             </li>
             <li>
-              <b>ما الذي يدخل في الدفعة؟</b> صاحب المتجر يختار من بطاقة «ما الذي يُحسب جاهز للإرسال؟» تحت هذا الشرح: المؤكدة فقط، أو
-              المؤكدة مع الطلبيات اليدوية، أو كل طلب لم يُطبع.
+              <b>ما الذي يدخل في الطباعة؟</b> صاحب المتجر يختار من «الإعدادات» آخر الصفحة: المؤكدة فقط، أو
+              المؤكدة مع الطلبيات اليدوية، أو كل طلب لم يُطبع. والطلبات التي لم تتأكد بعد تُضم بخانة «ضمّها للطباعة» على البطاقة.
             </li>
             <li>
               <b>زبون رفض الاستلام؟</b> من صفحة الطلب اضغط «رفض الاستلام». بعدها يطلب منه الموقع الدفع المسبق بشام كاش في
@@ -366,7 +411,7 @@ function Guide() {
             </li>
           </ol>
           <p className="text-secondary">
-            لم تنجح الطباعة؟ لا تضغط «تأكيد»، فلا يتغير شيء وتبقى الطلبات جاهزة لتطبعها مرة ثانية.
+            لم تنجح الطباعة؟ لا تضغط «الورق طلع تمام»، فلا يتغير شيء وتبقى الطلبات جاهزة لتطبعها مرة ثانية.
           </p>
         </div>
       )}
@@ -417,13 +462,10 @@ function ReadyModeCard({ data, onSaved }: { data: Overview; onSaved: () => void 
   }
 
   return (
-    <section className="bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3">
-      <div>
-        <h2 className="text-base font-arabic font-bold text-on-surface">ما الذي يُحسب «جاهز للإرسال»؟</h2>
-        <Hint className="mt-0.5">
-          اختر أي الطلبات تدخل تلقائياً في «طباعة دفعة». يمكنك تغييره في أي وقت، ولا يغيّر أي طلب، فقط ما يُطبع في الدفعة القادمة.
-        </Hint>
-      </div>
+    <div className="flex flex-col gap-3">
+      <Hint>
+        اختر أي الطلبات تدخل تلقائياً في زر «اطبع». يمكنك تغييره في أي وقت، ولا يغيّر أي طلب، فقط ما يُطبع في المرة القادمة.
+      </Hint>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         {READY_MODES.map((m) => (
           <label
@@ -464,6 +506,6 @@ function ReadyModeCard({ data, onSaved }: { data: Overview; onSaved: () => void 
           لتفعيل هذا الاختيار يجب تشغيل ملف <span dir="ltr">{READY_MODE_SQL_FILE}</span> مرة واحدة في Supabase. حتى ذلك الحين تُطبع الطلبات المؤكدة فقط.
         </Hint>
       )}
-    </section>
+    </div>
   )
 }

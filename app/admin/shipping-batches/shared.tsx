@@ -95,7 +95,7 @@ export function CompanyChanges({
   }
 
   async function handleReported() {
-    if (!confirm(`إخفاء ${changed.length} تغيير لـ${companyName.trim()} من القائمة؟ يبقى محفوظاً في السجل.`)) return
+    if (!confirm(`هل أرسلت الرسالة لـ${companyName.trim()}؟ بعدها تختفي هذه التغييرات من القائمة، وتبقى محفوظة في السجل.`)) return
     setReporting(true)
     try {
       const res = await fetch('/api/admin/shipping-batches/report', {
@@ -116,26 +116,30 @@ export function CompanyChanges({
 
   return (
     <div className="bg-surface-container-lowest rounded-2xl shadow-ambient overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 px-5 py-3.5 border-b border-outline-variant/40">
-        <h3 className="flex-1 min-w-[140px] text-sm font-arabic font-bold text-on-surface">
-          {companyName} — {changed.length} طلب تغيّر
+      <div className="flex flex-col gap-3 px-5 py-4 border-b border-outline-variant/40">
+        <h3 className="text-sm font-arabic font-bold text-on-surface">
+          {companyName} — {changed.length} {changed.length === 1 ? 'طلب تغيّر' : 'طلبات تغيّرت'}
         </h3>
-        <button onClick={handleCopy} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container text-xs font-arabic font-bold text-on-surface hover:bg-surface-container-high transition">
-          <Copy size={14} /> نسخ رسالة لموظف الشحن
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={handleCopy} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-arabic font-bold hover:bg-primary/90 transition">
+            <span className="h-5 w-5 rounded-full bg-white/20 text-[11px] font-label flex items-center justify-center">1</span>
+            <Copy size={15} /> انسخ الرسالة وأرسلها للشركة
+          </button>
+          <button
+            onClick={handleReported}
+            disabled={reporting}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-700 text-white text-sm font-arabic font-bold hover:bg-green-800 transition disabled:opacity-60"
+          >
+            <span className="h-5 w-5 rounded-full bg-white/20 text-[11px] font-label flex items-center justify-center">2</span>
+            {reporting ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} أبلغت الشركة ✓
+          </button>
+        </div>
         <button
           onClick={() => openPrint(reprintIds, 'reprint', push)}
           disabled={reprintIds.length === 0}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container text-xs font-arabic font-bold text-on-surface hover:bg-surface-container-high transition disabled:opacity-50"
+          className="self-start flex items-center gap-1.5 text-xs font-arabic font-bold text-secondary hover:text-on-surface transition disabled:opacity-50"
         >
-          <Printer size={14} /> طباعة الإيصالات المعدّلة فقط ({reprintIds.length})
-        </button>
-        <button
-          onClick={handleReported}
-          disabled={reporting}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-700 text-white text-xs font-arabic font-bold hover:bg-green-800 transition disabled:opacity-60"
-        >
-          {reporting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} تم إبلاغ الشركة ✓
+          <Printer size={13} /> تحتاج إيصالاً جديداً؟ اطبع الإيصالات المعدّلة فقط ({reprintIds.length})
         </button>
       </div>
       <div className="divide-y divide-outline-variant/20">

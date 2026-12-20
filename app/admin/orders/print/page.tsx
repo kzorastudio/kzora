@@ -208,7 +208,7 @@ export default function PrintPreparationPage() {
             disabled={printing || orders.length === 0}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-arabic font-bold hover:bg-blue-700 shadow-sm transition disabled:opacity-60"
           >
-            {printing ? <Loader2 className="animate-spin" size={18} /> : <Printer size={18} />} بدء الطباعة الأن
+            {printing ? <Loader2 className="animate-spin" size={18} /> : <Printer size={18} />} بدء الطباعة الآن
           </button>
           {jobKind !== 'reprint' && (
           <button
@@ -217,7 +217,7 @@ export default function PrintPreparationPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white text-sm font-arabic font-bold hover:bg-green-700 transition disabled:opacity-60"
           >
             {confirming ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
-            تأكيد نجاح الطباعة وحفظ الحالة
+            الورق طلع تمام ✓
           </button>
           )}
           <button
@@ -235,6 +235,13 @@ export default function PrintPreparationPage() {
 
       {/* Screen helper note */}
       <div className="no-print max-w-4xl mx-auto px-4 pt-3 pb-1 flex flex-col gap-2">
+        {jobKind !== 'reprint' && (
+          <div className="p-3 bg-white border border-gray-300 rounded-xl text-sm font-arabic text-gray-900 leading-relaxed">
+            <b>خطوتان:</b> ① اضغط «بدء الطباعة الآن». ② بعد أن يطلع الورق كله اضغط «الورق طلع تمام ✓»، فتصبح الطلبات «تم الشحن»
+            {jobKind === 'batch' && ' وتُحفظ الدفعة'}.
+            <span className="block text-xs text-gray-600 mt-0.5">لم يطلع الورق؟ اضغط «إلغاء وتراجع»، ولا يتغيّر أي شيء.</span>
+          </div>
+        )}
         {loadedAt && (
           <div className="p-2.5 bg-green-50 border border-green-300 rounded-xl text-xs font-arabic text-green-900">
             ✅ البيانات محدّثة من النظام الساعة{' '}
