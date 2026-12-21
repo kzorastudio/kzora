@@ -116,7 +116,7 @@ export default function ProductPageClient({ product, settings, relatedProductsNo
                 position: product.video_position ?? 0,
               } : null}
               productName={product.name}
-              tags={visibleTags(product.tags, product.created_at)}
+              tags={visibleTags(product.tags, product.created_at, product.new_tag_since)}
               hasDiscount={hasDiscount}
               discountPct={discountPct}
               activeColor={activeColor}

@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus, Minus, Trash2, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { productSchema, type ProductFormData } from '@/lib/validators'
-import { cn } from '@/lib/utils'
+import { cn, isNewProduct, NEW_TAG_DAYS } from '@/lib/utils'
 import { roundTo } from '@/lib/pricing'
 import type { ProductFull, Category } from '@/types'
 import ImageUploader, { type UploadedImage } from './ImageUploader'
@@ -38,6 +38,11 @@ export default function ProductForm({
   const [imagesToDelete, setImagesToDelete] = useState<string[]>([])
   const [video, setVideo] = useState<ProductVideoDraft | null>(null)
   const [videoPosition, setVideoPosition] = useState(0)
+  // «جدّده»: restart the 15 days of an expired «وصل حديثاً» on save.
+  const [renewNew, setRenewNew] = useState(false)
+  const newTagExpired =
+    !!initialData && (initialData.tags ?? []).includes('new' as any) &&
+    !isNewProduct(initialData.created_at, initialData.new_tag_since)
   const [videoProgress, setVideoProgress] = useState<number | null>(null)
 
   const {
@@ -333,6 +338,7 @@ export default function ProductForm({
         }),
         stock_status: finalStockStatus,
         category_id: data.category_id === '' ? null : data.category_id,
+        ...(renewNew ? { renew_new: true } : {}),
         images: updatedImages.map((img: UploadedImage, idx: number) => ({
           url: img.url,
           public_id: img.public_id,
@@ -935,6 +941,7 @@ export default function ProductForm({
               control={control}
               name="tags"
               render={({ field }) => (
+                <div className="flex flex-col gap-2">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {([
                     { value: 'new',         label: 'وصل حديثاً',    color: 'bg-blue-50 border-blue-300 text-blue-700 data-[on=true]:bg-blue-600 data-[on=true]:text-white data-[on=true]:border-blue-600' },
@@ -961,6 +968,27 @@ export default function ProductForm({
                       </button>
                     )
                   })}
+                  </div>
+                  <p className="text-[11px] font-arabic text-secondary leading-relaxed">
+                    «وصل حديثاً» يظهر للزبائن {NEW_TAG_DAYS} يوماً من يوم تفعيله، ثم يختفي وحده.
+                  </p>
+                  {newTagExpired && field.value?.includes('new') && (
+                    <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-arabic text-amber-900">
+                      <span className="flex-1 min-w-[180px] leading-relaxed">
+                        انتهت مدة «وصل حديثاً» لهذا المنتج، فلا يراه الزبائن جديداً الآن.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRenewNew(!renewNew)}
+                        className={cn(
+                          'px-3 py-1.5 rounded-lg font-bold border transition',
+                          renewNew ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-amber-300 hover:bg-amber-100'
+                        )}
+                      >
+                        {renewNew ? `✓ سيتجدد ${NEW_TAG_DAYS} يوماً عند الحفظ` : `جدّده ${NEW_TAG_DAYS} يوماً من اليوم`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             />

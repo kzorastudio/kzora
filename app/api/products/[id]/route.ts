@@ -97,6 +97,7 @@ export async function PUT(
       video_public_id,
       video_duration,
       video_position,
+      renew_new,
     } = body
 
     // The form only sends video fields when the video changed, so saving a product
@@ -264,6 +265,17 @@ export async function PUT(
     }
 
     if (tags !== undefined) {
+      // «وصل حديثاً» counts its 15 days from when it is turned on: ticking it on a
+      // product that did not have it (or «جدّده» on an expired one) restarts the clock.
+      const { data: hadNew } = await supabaseAdmin
+        .from('product_tags').select('id').eq('product_id', id).eq('tag', 'new').limit(1)
+      if (tags.includes('new') && ((hadNew ?? []).length === 0 || renew_new === true)) {
+        const { error: newErr } = await supabaseAdmin
+          .from('products').update({ new_tag_since: new Date().toISOString() }).eq('id', id)
+        // Before supabase/add_new_tag_since.sql the column is missing: the tag then
+        // counts from the day the product was added, as before.
+        if (newErr) console.warn('[products] new_tag_since not saved:', newErr.message)
+      }
       await supabaseAdmin.from('product_tags').delete().eq('product_id', id)
       if (tags.length > 0) {
         await supabaseAdmin

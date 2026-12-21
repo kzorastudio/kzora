@@ -51,6 +51,8 @@ export interface Product {
   video_public_id?: string | null
   video_duration?: number | null
   video_position?: number | null // 0 = first, 1 = second, -1 = last
+  /** When «وصل حديثاً» was last turned on (supabase/add_new_tag_since.sql). */
+  new_tag_since?: string | null
   created_at: string
   updated_at: string
 }

@@ -70,7 +70,7 @@ async function getCategoryProducts(categoryId: string): Promise<ProductFull[]> {
       (a, b) => a.size - b.size
     ),
     // Customer-facing tags: an expired "new" tag is dropped (lib/utils visibleTags)
-    tags: visibleTags(((p.product_tags as { tag: string }[]) ?? []).map((t) => t.tag), p.created_at),
+    tags: visibleTags(((p.product_tags as { tag: string }[]) ?? []).map((t) => t.tag), p.created_at, p.new_tag_since),
     category: Array.isArray(p.categories) ? p.categories[0] ?? null : p.categories ?? null,
     variants: p.product_variants ?? [],
   })) as ProductFull[]

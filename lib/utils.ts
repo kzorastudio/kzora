@@ -181,21 +181,28 @@ export function getSyriaDateParts(dateInput: string | Date | number) {
 }
 
 // The "new" (وصل حديثاً) tag is set by hand in the admin, but it only shows for
-// NEW_TAG_DAYS after the product was added — then it disappears on its own.
+// NEW_TAG_DAYS after it was turned on (products.new_tag_since; the day the
+// product was added when that is empty or older) — then it disappears on its own.
+// Ticking it again on an old, re-stocked model makes it new for another NEW_TAG_DAYS.
 // The tag itself stays in the database (the admin still sees it ticked); it is
 // only hidden from customers: badges, and the "new arrivals" lists/filters.
 export const NEW_TAG_DAYS = 15
 
-export function isNewProduct(createdAt: string | null | undefined): boolean {
-  if (!createdAt) return false
-  const created = new Date(createdAt).getTime()
-  if (Number.isNaN(created)) return false
-  return (Date.now() - created) / (1000 * 60 * 60 * 24) <= NEW_TAG_DAYS
+export function isNewProduct(createdAt: string | null | undefined, newTagSince?: string | null): boolean {
+  const times = [createdAt, newTagSince]
+    .map((d) => (d ? new Date(d).getTime() : NaN))
+    .filter((t) => !Number.isNaN(t))
+  if (times.length === 0) return false
+  return (Date.now() - Math.max(...times)) / (1000 * 60 * 60 * 24) <= NEW_TAG_DAYS
 }
 
 /** Tags as customers should see them: drops an expired "new" tag. */
-export function visibleTags<T extends string>(tags: T[] | null | undefined, createdAt: string | null | undefined): T[] {
-  return (tags ?? []).filter((t) => t !== 'new' || isNewProduct(createdAt))
+export function visibleTags<T extends string>(
+  tags: T[] | null | undefined,
+  createdAt: string | null | undefined,
+  newTagSince?: string | null,
+): T[] {
+  return (tags ?? []).filter((t) => t !== 'new' || isNewProduct(createdAt, newTagSince))
 }
 
 /** Product ids carrying any of `tags`, ignoring "new" tags that have expired. */
@@ -206,12 +213,15 @@ export async function productIdsForTags(
   if (tags.length === 0) return []
   const { data } = await client
     .from('product_tags')
-    .select('product_id, tag, products(created_at)')
+    // products(*) rather than named columns: still works before
+    // supabase/add_new_tag_since.sql has added new_tag_since.
+    .select('product_id, tag, products(*)')
     .in('tag', tags)
+  type P = { created_at: string; new_tag_since?: string | null }
   const ids = new Set<string>()
-  for (const row of (data ?? []) as { product_id: string; tag: string; products: { created_at: string } | { created_at: string }[] | null }[]) {
+  for (const row of (data ?? []) as { product_id: string; tag: string; products: P | P[] | null }[]) {
     const product = Array.isArray(row.products) ? row.products[0] : row.products
-    if (row.tag === 'new' && !isNewProduct(product?.created_at)) continue
+    if (row.tag === 'new' && !isNewProduct(product?.created_at, product?.new_tag_since)) continue
     ids.add(row.product_id)
   }
   return Array.from(ids)

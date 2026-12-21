@@ -222,7 +222,7 @@ export function ProductCard({ product, className, filterUnavailableLabel, forced
     [product, imageUrl, addItem, openCart, router, forcedColor]
   )
 
-  const priorityTag = visibleTags(product.tags, product.created_at).find((t) => t === 'new' || t === 'best_seller' || t === 'on_sale')
+  const priorityTag = visibleTags(product.tags, product.created_at, product.new_tag_since).find((t) => t === 'new' || t === 'best_seller' || t === 'on_sale')
 
   return (
     <motion.article
