@@ -73,6 +73,8 @@ export type Capability =
   | 'unflag_customers'
   /** Choose what counts as «جاهز للإرسال» in دفعات الشحن (store owner only). */
   | 'batch_settings'
+  /** «الجرد»: count shelf stock and correct variant quantities (with a log). */
+  | 'manage_inventory'
   /** Add, remove, or change the role of admins. */
   | 'manage_admins'
   /** Turn discount codes on/off for the whole store (store owner only). */
@@ -85,13 +87,13 @@ const CAPABILITIES: Record<AdminRole, Capability[]> = {
     'view_dashboard', 'view_stats', 'view_products', 'manage_products',
     'manage_catalog', 'manage_content', 'view_all_orders', 'create_staff_orders',
     'print_orders', 'manage_admins', 'toggle_coupons',
-    'flag_customers', 'unflag_customers', 'batch_settings', 'manage_prices',
+    'flag_customers', 'unflag_customers', 'batch_settings', 'manage_inventory', 'manage_prices',
   ],
   // Deliberately without view_stats: revenue and sales totals stay with the owner.
   manager: [
     'view_dashboard', 'view_products', 'manage_products', 'manage_catalog',
     'manage_content', 'view_all_orders', 'create_staff_orders', 'print_orders',
-    'flag_customers',
+    'flag_customers', 'manage_inventory',
   ],
   // Exactly what these accounts can do today: the products pages and their own
   // manual orders — nothing else appears in their menu.

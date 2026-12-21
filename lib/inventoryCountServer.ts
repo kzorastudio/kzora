@@ -1,0 +1,180 @@
+// Server-only reads for «الجرد». Nothing in this file writes.
+import { supabaseAdminLive as db, fetchAllRows } from './supabase'
+import {
+  PENDING_STATUSES,
+  expectedOnShelf,
+  isMissingTable,
+  variantKey,
+  type CountProduct,
+  type CountSheet,
+} from './inventoryCount'
+
+const CHUNK = 200
+
+function chunks<T>(list: T[], size = CHUNK): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
+  return out
+}
+
+/** True once supabase/add_inventory_counts.sql has run. */
+export async function inventoryTablesReady(): Promise<boolean> {
+  const { error } = await db.from('inventory_counts').select('id').limit(1)
+  return !isMissingTable(error)
+}
+
+export interface PendingPiece {
+  key: string
+  product_id: string
+  color: string
+  size: number
+  quantity: number
+  order_number: string
+}
+
+/**
+ * Every piece still on the shelf because its order is not printed yet:
+ * printed = false, status pending/confirmed, not a reservation.
+ * Optionally limited to some products.
+ */
+export async function loadPendingPieces(productIds?: string[]): Promise<PendingPiece[]> {
+  const orders = await fetchAllRows<{ id: string; order_number: string; is_reservation: boolean | null }>(
+    (from, to) => db
+      .from('orders')
+      .select('id, order_number, is_reservation')
+      .eq('printed', false)
+      .in('status', PENDING_STATUSES as unknown as string[])
+      .order('id')
+      .range(from, to)
+  )
+  // is_reservation may be null on old rows: only an explicit true is a reservation.
+  const open = orders.filter((o) => o.is_reservation !== true)
+  if (open.length === 0) return []
+  const numberOf = new Map(open.map((o) => [o.id, o.order_number]))
+  const wanted = productIds ? new Set(productIds) : null
+
+  const pieces: PendingPiece[] = []
+  for (const ids of chunks(open.map((o) => o.id))) {
+    const items = await fetchAllRows<{ id: string; order_id: string; product_id: string | null; color: string | null; size: number | null; quantity: number }>(
+      (from, to) => db
+        .from('order_items')
+        .select('id, order_id, product_id, color, size, quantity')
+        .in('order_id', ids)
+        .order('id')
+        .range(from, to)
+    )
+    for (const it of items) {
+      if (!it.product_id) continue
+      if (wanted && !wanted.has(it.product_id)) continue
+      pieces.push({
+        key: variantKey(it.product_id, it.color, it.size),
+        product_id: it.product_id,
+        color: (it.color || '').trim(),
+        size: Number(it.size || 0),
+        quantity: Number(it.quantity || 0),
+        order_number: numberOf.get(it.order_id) || '',
+      })
+    }
+  }
+  return pieces
+}
+
+export interface VariantRow {
+  id: string
+  product_id: string
+  color: string | null
+  size: number | string | null
+  quantity: number | null
+}
+
+export async function loadVariants(productIds: string[]): Promise<VariantRow[]> {
+  const out: VariantRow[] = []
+  for (const ids of chunks(productIds)) {
+    const rows = await fetchAllRows<VariantRow>(
+      (from, to) => db
+        .from('product_variants')
+        .select('id, product_id, color, size, quantity')
+        .in('product_id', ids)
+        .order('id')
+        .range(from, to)
+    )
+    out.push(...rows)
+  }
+  return out
+}
+
+export async function loadVariantsById(variantIds: string[]): Promise<VariantRow[]> {
+  const out: VariantRow[] = []
+  for (const ids of chunks(variantIds)) {
+    const { data, error } = await db
+      .from('product_variants')
+      .select('id, product_id, color, size, quantity')
+      .in('id', ids)
+    if (error) throw error
+    out.push(...((data ?? []) as VariantRow[]))
+  }
+  return out
+}
+
+/** Pending pieces per variant key. */
+export function pendingByKey(pieces: PendingPiece[]): Map<string, { qty: number; orders: Set<string> }> {
+  const map = new Map<string, { qty: number; orders: Set<string> }>()
+  for (const p of pieces) {
+    const cur = map.get(p.key) ?? { qty: 0, orders: new Set<string>() }
+    cur.qty += p.quantity
+    if (p.order_number) cur.orders.add(p.order_number)
+    map.set(p.key, cur)
+  }
+  return map
+}
+
+/** The counting sheet for some products: website, pending and expected per variant. */
+export async function buildCountSheet(products: { id: string; name: string; category_id: string | null }[]): Promise<CountSheet> {
+  const loaded_at = new Date().toISOString()
+  const ids = products.map((p) => p.id)
+  if (ids.length === 0) return { products: [], loaded_at }
+
+  // Variants are read BEFORE pending orders: an order placed in between is then
+  // counted in pending while its deduction is not yet in the website number, so
+  // expected can only come out one piece high, never silently low. The approve
+  // step re-checks everything anyway.
+  const variants = await loadVariants(ids)
+  const pieces = await loadPendingPieces(ids)
+  const pending = pendingByKey(pieces)
+
+  const byProduct = new Map<string, VariantRow[]>()
+  for (const v of variants) {
+    if (!byProduct.has(v.product_id)) byProduct.set(v.product_id, [])
+    byProduct.get(v.product_id)!.push(v)
+  }
+
+  const known = new Set(variants.map((v) => variantKey(v.product_id, v.color, v.size)))
+
+  const sheet: CountProduct[] = products.map((p) => {
+    const vs = (byProduct.get(p.id) ?? [])
+      .map((v) => {
+        const key = variantKey(v.product_id, v.color, v.size)
+        const pend = pending.get(key)
+        const website = Number(v.quantity ?? 0)
+        const pendingQty = pend?.qty ?? 0
+        return {
+          variant_id: v.id,
+          color: (v.color || '').trim(),
+          size: Number(v.size || 0),
+          website,
+          pending: pendingQty,
+          expected: expectedOnShelf(website, pendingQty),
+          pending_orders: pend ? Array.from(pend.orders).sort() : [],
+        }
+      })
+      .sort((a, b) => a.color.localeCompare(b.color, 'ar') || a.size - b.size)
+
+    const unmatched: CountProduct['unmatched'] = pieces
+      .filter((x) => x.product_id === p.id && !known.has(x.key))
+      .map((x) => ({ color: x.color, size: x.size, quantity: x.quantity, order_number: x.order_number }))
+
+    return { id: p.id, name: p.name.trim(), category_id: p.category_id, variants: vs, unmatched }
+  })
+
+  return { products: sheet, loaded_at }
+}
