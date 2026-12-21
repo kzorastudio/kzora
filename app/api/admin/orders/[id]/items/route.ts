@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
+import { reservationTookStock, returnReservationItems, takeReservationItems } from '@/lib/reservationStock'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { syncStockStatus } from '@/lib/stock'
@@ -53,13 +54,16 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     // ── Fetch order ──────────────────────────────────────────────────────────────
     const { data: order, error: orderErr } = await supabaseAdmin
       .from('orders')
-      .select('id, created_by_admin_id, shipping_fee_syp, shipping_fee_usd, is_reservation, discount_amount_syp, discount_amount_usd, loyalty_discount_syp, loyalty_discount_usd, updated_at')
+      .select('id, status, created_by_admin_id, shipping_fee_syp, shipping_fee_usd, is_reservation, discount_amount_syp, discount_amount_usd, loyalty_discount_syp, loyalty_discount_usd, updated_at')
       .eq('id', id)
       .single()
 
     if (orderErr || !order) return NextResponse.json({ error: 'الطلب غير موجود' }, { status: 404 })
-    // Reservation orders never touched inventory, so editing them must not either.
+    // A reservation never goes through the stock moves below. One that took its
+    // pieces (supabase/add_reservation_stock.sql) puts the old pieces back and takes
+    // the new ones around the items swap; an older one took nothing, so nothing moves.
     const isReservation = order.is_reservation === true
+    const reservationTook = isReservation && (await reservationTookStock(id))
 
     // Editing is allowed for both staff orders and store (customer) orders.
     // Ownership: employees can only edit their own staff orders. Store orders
@@ -242,6 +246,9 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       }
     }
 
+    // Reservation that took its pieces: put the old ones back before their rows go.
+    if (reservationTook) await returnReservationItems(id)
+
     // ── Replace order items ──────────────────────────────────────────────────────
     // Delete by order_id, not by the ids read earlier: a stale id list leaves behind
     // any row added in between, which is how the same product piled up on the order.
@@ -267,6 +274,12 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     if (insErr) {
       console.error('Items edit insert error:', insErr)
       return NextResponse.json({ error: 'تعذر حفظ المنتجات الجديدة' }, { status: 500 })
+    }
+
+    // …and take the new pieces (a cancelled reservation keeps nothing taken).
+    if (reservationTook && (order as any).status !== 'cancelled') {
+      const taken = await takeReservationItems(id)
+      if (!taken.ok) console.error('Items edit: reservation take failed', id, taken.error)
     }
 
     // ── Recompute totals ─────────────────────────────────────────────────────────

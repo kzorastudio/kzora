@@ -302,7 +302,7 @@ export default async function AdminDashboardPage() {
               أحذية ناقصة يجب طلبها من المورد
             </h2>
             <p className="text-xs font-arabic text-secondary mt-1">
-              مقاسات تم تثبيت حجزها وهي غير موجودة في المخزون. تختفي من هنا عند إضافة الكمية للمنتج.
+              مقاسات محجوزة لزبائن وهي غير موجودة في المخزون (بالسالب)، اطلبها من المورد. تختفي من هنا عند إضافة الكمية للمنتج.
             </p>
             <ul className="mt-4 divide-y divide-outline-variant/15">
               {shortages.map((r) => (

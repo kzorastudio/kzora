@@ -4,8 +4,9 @@
 // How stock moves today (checked in the code, 17/12/2026):
 //   • A store order and a normal staff order deduct `product_variants.quantity`
 //     the moment they are placed (`reserve_stock`).
-//   • A reservation (`is_reservation = true`) deducts nothing until it is
-//     confirmed; confirming deducts and may take a size below zero.
+//   • A reservation (`is_reservation = true`) made after
+//     supabase/add_reservation_stock.sql takes its pieces when it is created (may go
+//     below zero); an older one deducts nothing until it is confirmed.
 //   • Cancelling puts the pieces back; un-cancelling takes them again; editing an
 //     order's items moves the difference; deleting with «إرجاع الكمية» puts back.
 //   • Printing deducts nothing: the website number was already lowered at order
@@ -16,7 +17,8 @@
 // number but still on the shelf:
 //
 //   pending  = pieces in orders with printed = false, status pending/confirmed,
-//              and not a reservation (reservations never took stock)
+//              and not a reservation, except the pieces a reservation took
+//              (lib/reservationStock.ts)
 //   expected = website quantity + pending          ← «المفروض على الرف»
 //   approve  → website quantity = counted − pending (may be below zero: that is a
 //              shortage, the same meaning as a confirmed reservation short on stock)

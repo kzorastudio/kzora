@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { reservationTookStock, returnReservationItems, takeReservationItems } from '@/lib/reservationStock'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { syncStockStatus } from '@/lib/stock'
@@ -275,6 +276,18 @@ export async function PUT(
         } catch (stockErr) {
           console.error('[ORDER_UPDATE_API] Stock transition soft fail:', stockErr)
         }
+      } else {
+        // A reservation puts back only the pieces it took (supabase/add_reservation_stock.sql);
+        // an older one took nothing, so nothing moves. Un-cancelling takes them again.
+        try {
+          if (status === 'cancelled' && currentOrder.status !== 'cancelled') {
+            await returnReservationItems(id)
+          } else if (currentOrder.status === 'cancelled' && status !== 'cancelled' && (await reservationTookStock(id))) {
+            await takeReservationItems(id)
+          }
+        } catch (stockErr) {
+          console.error('[ORDER_UPDATE_API] Reservation stock soft fail:', stockErr)
+        }
       }
 
       // «ملغي مرتجع» → the customer's next website order must be prepaid (Sham Cash).
@@ -404,8 +417,14 @@ export async function DELETE(
     const url = new URL(_request.url)
     const restoreStock = url.searchParams.get('restore_stock') === 'true'
 
+    // A reservation restores only the pieces it took (never the generic restore below).
+    const { data: delMeta } = await supabaseAdmin.from('orders').select('is_reservation').eq('id', id).maybeSingle()
+    if (restoreStock && delMeta?.is_reservation === true) {
+      await returnReservationItems(id)
+    }
+
     // ─── Restore stock if requested ───────────────────────────────────────
-    if (restoreStock) {
+    if (restoreStock && delMeta?.is_reservation !== true) {
       // 1. Fetch all order items (product_id, color, size, quantity)
       const { data: items, error: itemsErr } = await supabaseAdmin
         .from('order_items')

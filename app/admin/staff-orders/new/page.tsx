@@ -766,7 +766,7 @@ export default function NewStaffOrderPage() {
                       </div>
                       {isReservation ? (
                         <span className="text-[11px] font-arabic px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700">
-                          حجز — متاح: {l.max_stock ?? 0}
+                          حجز — متاح: {l.max_stock ?? 0}{l.quantity > (l.max_stock ?? 0) ? ' · الناقص يصير بالسالب' : ''}
                         </span>
                       ) : l.max_stock !== null && (
                         <span className={cn('text-[11px] font-arabic px-1.5 py-0.5 rounded-md', l.max_stock <= 0 ? 'bg-red-50 text-red-600' : l.quantity > l.max_stock ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700')}>
@@ -844,7 +844,7 @@ export default function NewStaffOrderPage() {
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-arabic font-bold text-on-surface">🔖 طلب وهمي (حجز مبدئي)</span>
                 <span className="text-[11px] font-arabic text-secondary leading-relaxed">
-                  لا يُخصم من المخزون، ويسمح بإضافة مقاسات غير متوفرة. يمكن حذفه لاحقاً أو تثبيته فيتحوّل لطلب عادي ويُخصم من الجرد.
+                  يحجز القطع من المخزون فوراً حتى لا تُباع لزبون آخر. المقاس غير المتوفر يصير بالسالب (ناقص يُطلب من المورد). عند وصول القطع اضغط «تثبيت الحجز» فيصبح طلباً عادياً. إلغاؤه أو حذفه يُرجع القطع.
                 </span>
               </span>
             </label>

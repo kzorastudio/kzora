@@ -7,6 +7,7 @@ import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
 import type { CreateStaffOrderPayload } from '@/types'
 import { normalizePhone } from '@/lib/utils'
 import { revalidatePath } from 'next/cache'
+import { reservationStockReady, takeReservationItems } from '@/lib/reservationStock'
 import { generateRandomOrderNumber } from '@/lib/orderNumber'
 import { syncStockStatus } from '@/lib/stock'
 
@@ -87,8 +88,11 @@ export async function POST(request: NextRequest) {
       items, customer, delivery_type, shipping_company,
       payment_method, currency_used, notes,
     } = body
-    // Ghost/reservation order: skip stock validation + deduction; allow out-of-stock sizes.
+    // Ghost/reservation order: no stock validation; out-of-stock sizes are allowed.
+    // Once supabase/add_reservation_stock.sql has run, its pieces are taken right away
+    // (a size with nothing left goes below zero); before that, only on «تثبيت الحجز».
     const isReservation = body.is_reservation === true
+    const reservationTakesStock = isReservation && (await reservationStockReady())
 
     // When the fee is "determined with the seller" (e.g. 4+ pieces shipping),
     // store 0 and flag it — mirrors the public checkout behaviour.
@@ -332,6 +336,7 @@ export async function POST(request: NextRequest) {
         notes:                   notes || null,
         created_by_admin_id:     adminId,
         is_reservation:          isReservation,
+        ...(reservationTakesStock ? { reservation_stock_taken: true } : {}),
       })
       .select()
       .single()
@@ -362,8 +367,18 @@ export async function POST(request: NextRequest) {
       )
     if (itemsError) console.error('Staff order items insert error:', itemsError)
 
+    // ── Reservation: take its pieces now (may go below zero) ─────────────────────
+    if (reservationTakesStock) {
+      const taken = await takeReservationItems(order.id)
+      if (!taken.ok) {
+        await supabaseAdmin.from('orders').delete().eq('id', order.id)
+        return NextResponse.json({ error: taken.error || 'تعذر حجز القطع. حاول مجدداً.' }, { status: 409 })
+      }
+    }
+
     // ── Atomic stock reservation (same behaviour as the store) ───────────────────
-    // Reservation orders do NOT touch inventory — stock is deducted only on confirmation.
+    // A reservation never goes through here: it either took its pieces just above,
+    // or (before the SQL file ran) takes them on «تثبيت الحجز».
     if (!isReservation) {
       const reservePayload = sanitizedItems
         .filter((item) => item.variant_id)

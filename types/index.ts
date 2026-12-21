@@ -153,9 +153,12 @@ export interface Order {
     name: string
     role: string
   } | null
-  // Ghost/reservation order: created without deducting stock. On confirmation it
-  // becomes a normal order and deducts inventory like any other order.
+  // Ghost/reservation order. On confirmation it becomes a normal order.
   is_reservation: boolean
+  // The reservation took its pieces from stock when it was created
+  // (supabase/add_reservation_stock.sql, lib/reservationStock.ts). Older ones took
+  // nothing and deduct on confirmation.
+  reservation_stock_taken?: boolean
   printed: boolean
   printed_at: string | null
   printed_by_id: string | null

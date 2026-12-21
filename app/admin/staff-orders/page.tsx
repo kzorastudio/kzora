@@ -59,12 +59,12 @@ export default function StaffOrdersPage() {
   // Delete / mark-returned — same dialog as the main orders table. The list API
   // already returns only the employee's own orders, and PUT/DELETE /api/orders/[id]
   // re-check ownership server-side.
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; orderNumber: string; isReservation: boolean } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; orderNumber: string; isReservation: boolean; reservationTookStock: boolean } | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
 
   function openDeleteModal(e: React.MouseEvent, o: OrderWithItems) {
     e.stopPropagation()
-    setPendingDelete({ id: o.id, orderNumber: o.order_number, isReservation: !!(o as any).is_reservation })
+    setPendingDelete({ id: o.id, orderNumber: o.order_number, isReservation: !!(o as any).is_reservation, reservationTookStock: !!(o as any).reservation_stock_taken })
   }
 
   async function handleMarkReturned() {
@@ -161,6 +161,7 @@ export default function StaffOrdersPage() {
         <DeleteOrderModal
           orderNumber={pendingDelete.orderNumber}
           isReservation={pendingDelete.isReservation}
+          reservationTookStock={pendingDelete.reservationTookStock}
           loading={deleteLoading}
           onClose={() => { if (!deleteLoading) setPendingDelete(null) }}
           onMarkReturned={handleMarkReturned}

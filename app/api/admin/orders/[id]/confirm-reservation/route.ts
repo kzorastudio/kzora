@@ -2,37 +2,16 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
-import { syncStockStatus } from '@/lib/stock'
+import { takeReservationItems } from '@/lib/reservationStock'
 import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
-import { revalidatePath } from 'next/cache'
 
 const norm = (s: string | null) => (s || '').trim()
 
-/** Adds `delta` to a variant's quantity with a compare-and-set retry; may go below zero. */
-async function adjustVariantQuantity(variantId: string, delta: number): Promise<boolean> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: cur } = await supabaseAdmin
-      .from('product_variants')
-      .select('quantity')
-      .eq('id', variantId)
-      .single()
-    if (!cur) return false
-    const current = cur.quantity ?? 0
-    const { data: updated } = await supabaseAdmin
-      .from('product_variants')
-      .update({ quantity: current + delta })
-      .eq('id', variantId)
-      .eq('quantity', current)
-      .select('id')
-    if (updated && updated.length > 0) return true
-  }
-  return false
-}
-
 // ─── POST /api/admin/orders/[id]/confirm-reservation ──────────────────────────────
-// Turns a ghost/reservation order into a real order:
-//  • re-checks current availability for every item (stock may have changed)
-//  • deducts the items' quantities from inventory (like a normal order)
+// Turns a ghost/reservation order into a real order («وصلت القطع، جاهز للإرسال»):
+//  • takes from inventory every piece not taken yet. A reservation made after
+//    supabase/add_reservation_stock.sql already took its pieces when it was created,
+//    so usually nothing moves here; an older one takes everything now (as before).
 //  • flips is_reservation = false
 // Pieces short on stock are still taken: the size goes below zero, which marks the
 // shortage to order from the supplier. Only a size/color that does not exist at all
@@ -48,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     // ── Fetch order ──────────────────────────────────────────────────────────────
     const { data: order, error: orderErr } = await supabaseAdmin
       .from('orders')
-      .select('id, created_by_admin_id, is_reservation')
+      .select('id, status, created_by_admin_id, is_reservation')
       .eq('id', id)
       .single()
 
@@ -56,16 +35,26 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!order.is_reservation) {
       return NextResponse.json({ error: 'هذا الطلب ليس حجزاً مبدئياً' }, { status: 400 })
     }
+    if (order.status === 'cancelled') {
+      return NextResponse.json({ error: 'الحجز ملغي، أعد تفعيله أولاً ثم ثبّته' }, { status: 400 })
+    }
     // Ownership: own-orders-only tiers can confirm only their own reservations.
     if (isOwnOrdersOnly(session.role) && order.created_by_admin_id !== session.id) {
       return NextResponse.json({ error: 'غير مصرح لك بتثبيت هذا الطلب' }, { status: 403 })
     }
 
     // ── Fetch items ──────────────────────────────────────────────────────────────
-    const { data: items, error: itemsErr } = await supabaseAdmin
+    // stock_taken exists once supabase/add_reservation_stock.sql has run.
+    let { data: items, error: itemsErr } = await supabaseAdmin
       .from('order_items')
-      .select('product_id, product_name, color, size, quantity')
-      .eq('order_id', id)
+      .select('product_id, product_name, color, size, quantity, stock_taken')
+      .eq('order_id', id) as { data: any[] | null; error: any }
+    if (itemsErr) {
+      ;({ data: items, error: itemsErr } = await supabaseAdmin
+        .from('order_items')
+        .select('product_id, product_name, color, size, quantity')
+        .eq('order_id', id) as { data: any[] | null; error: any })
+    }
     if (itemsErr) return NextResponse.json({ error: 'تعذر جلب عناصر الطلب' }, { status: 500 })
     if (!items || items.length === 0) {
       return NextResponse.json({ error: 'الطلب لا يحتوي على منتجات' }, { status: 400 })
@@ -81,9 +70,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     const productMap = new Map((dbProducts || []).map((p: any) => [p.id, p]))
 
-    // ── Validate availability + compute deductions (no DB writes yet) ────────────
-    const deductions: { variantId: string; quantity: number; productId: string; productName: string }[] = []
+    // ── Every piece not taken yet must have a stock row (no DB writes yet) ──────
     for (const it of items) {
+      if (it.stock_taken === true) continue
       const p = productMap.get(it.product_id as string)
       const label = `${it.product_name}${it.color ? ` - ${it.color}` : ''}${it.size ? ` - مقاس ${it.size}` : ''}`
       if (!p) return NextResponse.json({ error: `المنتج "${it.product_name}" لم يعد موجوداً` }, { status: 400 })
@@ -101,49 +90,25 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           { status: 400 }
         )
       }
-      // No availability check: pieces that are not in stock are still taken, and
-      // the size goes below zero (e.g. 0 → -1). The negative number is the shortage
-      // the store has to order from the supplier (listed on the dashboard).
-      deductions.push({
-        variantId: v.id,
-        quantity: it.quantity,
-        productId: it.product_id as string,
-        productName: label,
-      })
     }
 
-    // ── Apply deductions (all-or-nothing) ──────────────────────────────────────
-    // reserve_stock refuses to go below zero, so a reservation uses a
-    // compare-and-set loop instead: each write only lands if the quantity is still
-    // the one just read, so a customer order placed at the same moment is never
-    // overwritten. If any item cannot be written, the ones already taken are put back.
-    const affectedProducts = new Set<string>()
-    const applied: { variantId: string; quantity: number }[] = []
-    for (const d of deductions) {
-      const ok = await adjustVariantQuantity(d.variantId, -d.quantity)
-      if (!ok) {
-        for (const a of applied) await adjustVariantQuantity(a.variantId, a.quantity)
-        return NextResponse.json(
-          { error: `تعذر تحديث مخزون "${d.productName}" — حاول مجدداً.` },
-          { status: 409 }
-        )
-      }
-      applied.push({ variantId: d.variantId, quantity: d.quantity })
-      affectedProducts.add(d.productId)
-    }
-
-    // ── Re-evaluate stock_status for affected products ───────────────────────────
-    await syncStockStatus(affectedProducts)
-    if (affectedProducts.size > 0) {
-      revalidatePath('/')
-      revalidatePath('/products')
-    }
-
-    // ── Promote reservation to a normal order ────────────────────────────────────
-    await supabaseAdmin
+    // ── Claim the order first, so two clicks never confirm (and take) twice ──────
+    const { data: claimed } = await supabaseAdmin
       .from('orders')
       .update({ is_reservation: false, updated_at: new Date().toISOString() })
       .eq('id', id)
+      .eq('is_reservation', true)
+      .select('id')
+    if (!claimed || claimed.length === 0) {
+      return NextResponse.json({ error: 'تم تثبيت هذا الحجز مسبقاً' }, { status: 409 })
+    }
+
+    // ── Take what is not taken yet (no availability check: may go below zero) ────
+    const taken = await takeReservationItems(id)
+    if (!taken.ok) {
+      await supabaseAdmin.from('orders').update({ is_reservation: true }).eq('id', id)
+      return NextResponse.json({ error: taken.error || 'تعذر تحديث المخزون — حاول مجدداً.' }, { status: 409 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (err) {

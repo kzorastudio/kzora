@@ -54,7 +54,7 @@ export default function OrderTable({
   const { data: session } = useSession()
   // Own-orders-only tiers never see money figures in the list.
   const isEmployee = isOwnOrdersOnly(session?.user?.role)
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; orderNumber: string; isReservation: boolean } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; orderNumber: string; isReservation: boolean; reservationTookStock: boolean } | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
   const shippingNames = useShippingNames()
   const shippingName = (slug: string | null | undefined, names = shippingNames) =>
@@ -71,7 +71,7 @@ export default function OrderTable({
 
   function openDeleteModal(e: React.MouseEvent, order: Order) {
     e.stopPropagation()
-    setPendingDelete({ id: order.id, orderNumber: order.order_number, isReservation: !!order.is_reservation })
+    setPendingDelete({ id: order.id, orderNumber: order.order_number, isReservation: !!order.is_reservation, reservationTookStock: !!(order as any).reservation_stock_taken })
   }
 
   async function handleCopyOrder(e: React.MouseEvent, order: Order) {
@@ -231,6 +231,7 @@ export default function OrderTable({
         <DeleteOrderModal
           orderNumber={pendingDelete.orderNumber}
           isReservation={pendingDelete.isReservation}
+          reservationTookStock={pendingDelete.reservationTookStock}
           loading={deleteLoading}
           onClose={() => { if (!deleteLoading) setPendingDelete(null) }}
           onMarkReturned={handleMarkReturned}

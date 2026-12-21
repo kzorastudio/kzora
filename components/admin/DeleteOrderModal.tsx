@@ -9,9 +9,13 @@ interface DeleteOrderModalProps {
   onDeleteAndRestore: () => void
   onDeleteOnly: () => void
   loading?: boolean
-  // Ghost/reservation order — it never deducted stock, so "restore" must be hidden
-  // (restoring would inflate inventory with quantities that were never taken).
+  // Ghost/reservation order. An older one never deducted stock, so "restore" must be
+  // hidden (restoring would inflate inventory with quantities that were never taken).
   isReservation?: boolean
+  // A reservation that took its pieces when it was created: «إرجاع» puts back exactly
+  // those pieces (the server returns only what it took). «حذف فقط» stays for one that
+  // was already printed and sent, whose shoes have left the shelf.
+  reservationTookStock?: boolean
 }
 
 export default function DeleteOrderModal({
@@ -22,7 +26,9 @@ export default function DeleteOrderModal({
   onDeleteOnly,
   loading = false,
   isReservation = false,
+  reservationTookStock = false,
 }: DeleteOrderModalProps) {
+  const returnsPieces = isReservation && reservationTookStock
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -58,7 +64,9 @@ export default function DeleteOrderModal({
         <div className="px-5 py-4 flex flex-col gap-3">
           <p className="text-sm font-arabic text-on-surface-variant leading-relaxed">
             الطلب رقم <span className="font-semibold text-primary font-label">{orderNumber}</span>:
-            {isReservation ? ' هذا طلب حجز لم يُخصم من المخزون، لذا سيُحذف دون تأثير على الجرد.' : ' اختر الإجراء المناسب:'}
+            {returnsPieces
+              ? ' هذا حجز قطعه محجوزة من المخزون. اختر:'
+              : isReservation ? ' هذا طلب حجز لم يُخصم من المخزون، لذا سيُحذف دون تأثير على الجرد.' : ' اختر الإجراء المناسب:'}
           </p>
 
           {/* Option 1 — Mark as Returned (Restores stock & keeps customer data) */}
@@ -83,7 +91,7 @@ export default function DeleteOrderModal({
           )}
 
           {/* Option 2 — Delete + Restore stock (Old Option) */}
-          {!isReservation && (
+          {(!isReservation || returnsPieces) && (
             <button
               onClick={onDeleteAndRestore}
               disabled={loading}
@@ -94,10 +102,12 @@ export default function DeleteOrderModal({
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-arabic font-semibold text-on-surface">
-                  حذف الطلب وإرجاع المخزون
+                  {returnsPieces ? 'حذف الحجز وإرجاع قطعه' : 'حذف الطلب وإرجاع المخزون'}
                 </span>
                 <span className="text-xs font-arabic text-secondary leading-relaxed">
-                  يتم حذف الطلب نهائياً من السجلات وإعادة الكميات للمخزون تلقائياً.
+                  {returnsPieces
+                    ? 'الحجز لم يُرسل: يُحذف نهائياً وترجع القطع التي حجزها للمخزون.'
+                    : 'يتم حذف الطلب نهائياً من السجلات وإعادة الكميات للمخزون تلقائياً.'}
                 </span>
               </div>
             </button>
@@ -114,10 +124,12 @@ export default function DeleteOrderModal({
             </div>
             <div className="flex flex-col gap-0.5">
               <span className="text-sm font-arabic font-semibold text-error">
-                حذف الطلب فقط
+                {returnsPieces ? 'حذف الحجز فقط' : 'حذف الطلب فقط'}
               </span>
               <span className="text-xs font-arabic text-secondary leading-relaxed">
-                يتم مسح الطلب نهائياً من السجلات دون أي تأثير على المخزون.
+                {returnsPieces
+                  ? 'الحجز طُبع وأُرسل: يُحذف دون إرجاع القطع، لأنها خرجت من الرف.'
+                  : 'يتم مسح الطلب نهائياً من السجلات دون أي تأثير على المخزون.'}
               </span>
             </div>
           </button>

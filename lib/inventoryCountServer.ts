@@ -34,36 +34,50 @@ export interface PendingPiece {
 
 /**
  * Every piece still on the shelf because its order is not printed yet:
- * printed = false, status pending/confirmed, not a reservation.
+ * printed = false, status pending/confirmed, not a reservation (a reservation
+ * counts only the pieces it took, see lib/reservationStock.ts).
  * Optionally limited to some products.
  */
 export async function loadPendingPieces(productIds?: string[]): Promise<PendingPiece[]> {
-  const orders = await fetchAllRows<{ id: string; order_number: string; is_reservation: boolean | null }>(
+  type OpenOrder = { id: string; order_number: string; is_reservation: boolean | null; reservation_stock_taken?: boolean | null }
+  const listOrders = (cols: string) => fetchAllRows<OpenOrder>(
     (from, to) => db
       .from('orders')
-      .select('id, order_number, is_reservation')
+      .select(cols)
       .eq('printed', false)
       .in('status', PENDING_STATUSES as unknown as string[])
       .order('id')
-      .range(from, to)
+      .range(from, to) as any
   )
+  // reservation_stock_taken exists once supabase/add_reservation_stock.sql has run.
+  let marked = true
+  let orders: OpenOrder[]
+  try {
+    orders = await listOrders('id, order_number, is_reservation, reservation_stock_taken')
+  } catch {
+    marked = false
+    orders = await listOrders('id, order_number, is_reservation')
+  }
   // is_reservation may be null on old rows: only an explicit true is a reservation.
-  const open = orders.filter((o) => o.is_reservation !== true)
+  // A reservation counts only if it took its pieces, and then only those pieces.
+  const open = orders.filter((o) => o.is_reservation !== true || (marked && o.reservation_stock_taken === true))
   if (open.length === 0) return []
   const numberOf = new Map(open.map((o) => [o.id, o.order_number]))
+  const reservation = new Set(open.filter((o) => o.is_reservation === true).map((o) => o.id))
   const wanted = productIds ? new Set(productIds) : null
 
   const pieces: PendingPiece[] = []
   for (const ids of chunks(open.map((o) => o.id))) {
-    const items = await fetchAllRows<{ id: string; order_id: string; product_id: string | null; color: string | null; size: number | null; quantity: number }>(
+    const items = await fetchAllRows<{ id: string; order_id: string; product_id: string | null; color: string | null; size: number | null; quantity: number; stock_taken?: boolean }>(
       (from, to) => db
         .from('order_items')
-        .select('id, order_id, product_id, color, size, quantity')
+        .select(marked ? 'id, order_id, product_id, color, size, quantity, stock_taken' : 'id, order_id, product_id, color, size, quantity')
         .in('order_id', ids)
         .order('id')
-        .range(from, to)
+        .range(from, to) as any
     )
     for (const it of items) {
+      if (reservation.has(it.order_id) && it.stock_taken !== true) continue
       if (!it.product_id) continue
       if (wanted && !wanted.has(it.product_id)) continue
       pieces.push({

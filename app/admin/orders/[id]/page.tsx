@@ -166,16 +166,38 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
               <StatusBadge status={order.status} />
               {order.is_reservation && (
                 <span className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-arabic font-bold bg-violet-100 text-violet-700 border border-violet-200">
-                  🔖 طلب وهمي (حجز)
+                  🔖 طلب وهمي (حجز){(order as any).reservation_stock_taken === true ? ' · القطع محجوزة' : ''}
                 </span>
               )}
             </div>
             <p className="text-sm font-arabic text-secondary mt-0.5">
               {formatDate(order.created_at)}
             </p>
+            {/* What this reservation does to the stock (lib/reservationStock.ts). Shown
+                only once supabase/add_reservation_stock.sql has run (the column exists). */}
+            {order.is_reservation && order.status !== 'cancelled' && (order as any).reservation_stock_taken === true && (
+              <p className="mt-2 max-w-2xl rounded-xl bg-violet-50 border border-violet-200 px-3 py-2 text-xs font-arabic text-violet-900 leading-relaxed">
+                قطع هذا الحجز محجوزة من المخزون، فلا تُباع لزبون آخر. المقاس الناقص يظهر بالسالب: عند وصوله أضفه بزر + في صفحة المنتج، ثم اضغط «تثبيت الحجز». تعديل قطع الحجز يعدّل المخزون معه، وإلغاؤه أو حذفه يُرجع قطعه.
+              </p>
+            )}
+            {order.is_reservation && order.status !== 'cancelled' && (order as any).reservation_stock_taken === false && !order.printed && (
+              <p className="mt-2 max-w-2xl rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-arabic text-amber-900 leading-relaxed">
+                حجز قديم: قطعه غير محجوزة بعد، فقد تُباع لزبون آخر. اضغط «احجز القطع الآن» مرة واحدة لتُسحب من المخزون.
+              </p>
+            )}
           </div>
           <div className="w-full sm:w-auto sm:shrink-0 flex flex-wrap items-center gap-2">
-            {order.is_reservation && <ConfirmReservationButton orderId={order.id} />}
+            {order.is_reservation && order.status !== 'cancelled' && (
+              <ConfirmReservationButton
+                orderId={order.id}
+                tookStock={(order as any).reservation_stock_taken === true}
+                canTakeNow={
+                  // only once supabase/add_reservation_stock.sql has run (the column exists)
+                  (order as any).reservation_stock_taken === false &&
+                  !order.printed
+                }
+              />
+            )}
             <SendWhatsAppButton order={order} />
             {reviewProducts.length > 0 && (
               <RequestReviewButton
