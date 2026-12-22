@@ -1,3 +1,4 @@
+import { isExchangeOrder } from '@/lib/sales'
 import { NextRequest, NextResponse } from 'next/server'
 import { reservationTookStock, returnReservationItems, takeReservationItems } from '@/lib/reservationStock'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
@@ -343,8 +344,10 @@ export async function PUT(
             .select('product_id, quantity, unit_price_syp, unit_price_usd')
             .eq('order_id', id)
 
+          // An exchange is not a purchase: nothing to report to Meta.
+          const isExchange = isExchangeOrder(fbItems ?? [])
           const useUsd = ((updatedOrder as any).total_usd ?? 0) > 0
-          await sendPurchaseEvent({
+          if (!isExchange) await sendPurchaseEvent({
             orderId: id,
             value: useUsd ? (updatedOrder as any).total_usd : (updatedOrder as any).total_syp,
             currency: useUsd ? 'USD' : 'SYP',
@@ -366,7 +369,7 @@ export async function PUT(
           })
 
           // علّم الطلب أنّ الحدث أُرسل حتى لا يتكرّر
-          await supabaseAdmin
+          if (!isExchange) await supabaseAdmin
             .from('orders')
             .update({ fb_purchase_sent: true })
             .eq('id', id)

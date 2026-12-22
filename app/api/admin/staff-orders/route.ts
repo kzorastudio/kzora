@@ -10,6 +10,7 @@ import { revalidatePath } from 'next/cache'
 import { reservationStockReady, takeReservationItems } from '@/lib/reservationStock'
 import { generateRandomOrderNumber } from '@/lib/orderNumber'
 import { syncStockStatus } from '@/lib/stock'
+import { resolveManualPrices } from '@/lib/sales'
 
 // ─── GET /api/admin/staff-orders ────────────────────────────────────────────────
 // Returns staff-created orders. Employees see only their own; super_admin sees all
@@ -225,8 +226,12 @@ export async function POST(request: NextRequest) {
       // which evaluate typeof !== 'number', safely restoring the DB fallback.
       const manualPrice = (v: unknown, fallback: number): number =>
         typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
-      const unitSyp = manualPrice(item.unit_price_syp, dbPriceSyp)
-      const unitUsd = manualPrice(item.unit_price_usd, dbPriceUsd)
+      // An exchange (0 in the order's currency) is saved as 0 in both currencies.
+      const unit = resolveManualPrices(
+        { syp: manualPrice(item.unit_price_syp, dbPriceSyp), usd: manualPrice(item.unit_price_usd, dbPriceUsd) },
+        { syp: dbPriceSyp, usd: dbPriceUsd },
+        currency_used === 'USD' ? 'USD' : 'SYP'
+      )
 
       sanitizedItems.push({
         product_id:     item.product_id,
@@ -235,8 +240,8 @@ export async function POST(request: NextRequest) {
         color:          item.color || null,
         size:           item.size || null,
         quantity:       qty,
-        unit_price_syp: unitSyp,
-        unit_price_usd: unitUsd,
+        unit_price_syp: unit.syp,
+        unit_price_usd: unit.usd,
         variant_id:     variantId,
         available_quantity: availableQuantity,
       })

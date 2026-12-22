@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly, can } from '@/lib/permissions'
 import { supabaseAdminLive as supabaseAdmin, fetchAllRows } from '@/lib/supabase'
+import { exchangeValue } from '@/lib/sales'
 import type { StaffOrderStat } from '@/types'
 
 // ─── GET /api/admin/staff-orders/stats ───────────────────────────────────────────
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     const orders = await fetchAllRows((from, to) => {
       let q = supabaseAdmin
         .from('orders')
-        .select('created_by_admin_id, status, total_syp, total_usd, created_at')
+        .select('created_by_admin_id, status, total_syp, total_usd, created_at, order_items(quantity, unit_price_syp, unit_price_usd)')
         .not('created_by_admin_id', 'is', null)
         .order('created_at', { ascending: false })
         .order('id', { ascending: true }) // tie-breaker so pages never overlap or skip
@@ -65,8 +66,10 @@ export async function GET(request: NextRequest) {
       } else {
         // Sales = every order that wasn't cancelled. Staff rarely move orders to
         // 'delivered', so counting only delivered left sales near zero.
-        s.total_sales_syp += o.total_syp || 0
-        s.total_sales_usd += o.total_usd || 0
+        // Exchange pieces were never paid for, so their price is not a sale.
+        const ex = exchangeValue(o.order_items || [])
+        s.total_sales_syp += Math.max(0, (o.total_syp || 0) - ex.syp)
+        s.total_sales_usd += Math.max(0, (o.total_usd || 0) - ex.usd)
       }
     }
 
@@ -94,7 +97,7 @@ export async function GET(request: NextRequest) {
       const storeOrders = await fetchAllRows((from, to) => {
         let q = supabaseAdmin
           .from('orders')
-          .select('status, total_syp, total_usd, created_at')
+          .select('status, total_syp, total_usd, created_at, order_items(quantity, unit_price_syp, unit_price_usd)')
           .is('created_by_admin_id', null)
           .order('created_at', { ascending: false })
           .order('id', { ascending: true }) // tie-breaker so pages never overlap or skip

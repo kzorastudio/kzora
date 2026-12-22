@@ -1,6 +1,7 @@
 import { Package, ShoppingBag, Clock, AlertTriangle, TrendingUp, Info, DollarSign } from 'lucide-react'
 import Link from 'next/link'
 import { supabaseAdmin, fetchAllRows } from '@/lib/supabase'
+import { goodsSales, groupLinesByOrder, isExchangeOrder, soldPieces } from '@/lib/sales'
 import AdminHeader from '@/components/admin/AdminHeader'
 import DashboardOverview from '@/components/admin/DashboardOverview'
 
@@ -57,13 +58,10 @@ async function getDashboardStats() {
     ),
   ])
 
-  // Pieces sold per order. A piece priced 0 is an exchange (staff orders), not a
-  // sale — the same rule as «القطع المباعة» on the stats page.
-  const piecesByOrder = new Map<string, number>()
-  for (const it of orderItems as any[]) {
-    if (!(Number(it.unit_price_syp) > 0 && Number(it.unit_price_usd) > 0)) continue
-    piecesByOrder.set(it.order_id, (piecesByOrder.get(it.order_id) ?? 0) + Number(it.quantity || 0))
-  }
+  // Exchange pieces (price 0) are not sales: lib/sales.ts keeps them out of the
+  // money, the pieces and the order count.
+  const linesByOrder = groupLinesByOrder(orderItems as any[])
+  const linesOf = (o: any) => linesByOrder.get(o.id) ?? []
 
   // Filter function for visits
   const filterVisits = (since: Date) => visits.filter(v => new Date(v.visited_at) >= since)
@@ -80,8 +78,8 @@ async function getDashboardStats() {
   const unique30d = new Set(last30dVisits.map(v => v.session_id)).size
 
   // Sales figures exclude shipping fees (goods value only)
-  const netSyp = (o: any) => Math.max(0, Number(o.total_syp) - Number(o.shipping_fee_syp || 0))
-  const netUsd = (o: any) => Math.max(0, Number(o.total_usd) - Number(o.shipping_fee_usd || 0))
+  const netSyp = (o: any) => goodsSales(o, linesOf(o)).syp
+  const netUsd = (o: any) => goodsSales(o, linesOf(o)).usd
 
   // Helper to compute period sales & orders count
   const getPeriodStats = (since: string | null) => {
@@ -95,12 +93,12 @@ async function getDashboardStats() {
     const syp = activeOrders.reduce((sum, o) => sum + netSyp(o), 0)
     const usd = activeOrders.reduce((sum, o) => sum + netUsd(o), 0)
 
-    const pieces = activeOrders.reduce((sum, o) => sum + (piecesByOrder.get(o.id) ?? 0), 0)
+    const pieces = activeOrders.reduce((sum, o) => sum + soldPieces(linesOf(o)), 0)
 
     return {
       syp,
       usd,
-      count: activeOrders.length,
+      count: activeOrders.filter(o => !isExchangeOrder(linesOf(o))).length,
       pieces,
     }
   }

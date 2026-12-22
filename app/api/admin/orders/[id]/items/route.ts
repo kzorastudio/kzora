@@ -4,6 +4,7 @@ import { reservationTookStock, returnReservationItems, takeReservationItems } fr
 import { authorizeAnyAdmin } from '@/lib/adminGuard'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { syncStockStatus } from '@/lib/stock'
+import { resolveManualPrices } from '@/lib/sales'
 // Every read here must be live: Next caches supabase-js GETs even with
 // force-dynamic, and a cached order row carries an old updated_at, which made
 // the claim below fail with "busy" on every save after the first one (and a
@@ -54,7 +55,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     // ── Fetch order ──────────────────────────────────────────────────────────────
     const { data: order, error: orderErr } = await supabaseAdmin
       .from('orders')
-      .select('id, status, created_by_admin_id, shipping_fee_syp, shipping_fee_usd, is_reservation, discount_amount_syp, discount_amount_usd, loyalty_discount_syp, loyalty_discount_usd, updated_at')
+      .select('id, status, currency_used, created_by_admin_id, shipping_fee_syp, shipping_fee_usd, is_reservation, discount_amount_syp, discount_amount_usd, loyalty_discount_syp, loyalty_discount_usd, updated_at')
       .eq('id', id)
       .single()
 
@@ -188,6 +189,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       unit_price_syp: number; unit_price_usd: number
     }[] = []
 
+    const orderCurrency: 'SYP' | 'USD' = (currencyUsed ?? order.currency_used) === 'USD' ? 'USD' : 'SYP'
     for (const it of newItemsRaw) {
       const p = productMap.get(it.product_id)
       const qty = Math.max(1, Number(it.quantity) || 0)
@@ -202,6 +204,14 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       }
 
       const mainImage = (p.images || []).find((im: any) => im.is_main)?.url || (p.images || [])[0]?.url || null
+      // An exchange (0 in the order's currency) is saved as 0 in both currencies.
+      const dbSyp = p.discount_price_syp ?? p.price_syp
+      const dbUsd = p.discount_price_usd ?? p.price_usd
+      const unit = resolveManualPrices(
+        { syp: priceOf(it.unit_price_syp, dbSyp), usd: priceOf(it.unit_price_usd, dbUsd) },
+        { syp: dbSyp, usd: dbUsd },
+        orderCurrency
+      )
       sanitizedNew.push({
         product_id:     it.product_id,
         product_name:   p.name,
@@ -209,8 +219,8 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
         color:          it.color || null,
         size:           it.size || null,
         quantity:       qty,
-        unit_price_syp: priceOf(it.unit_price_syp, p.discount_price_syp ?? p.price_syp),
-        unit_price_usd: priceOf(it.unit_price_usd, p.discount_price_usd ?? p.price_usd),
+        unit_price_syp: unit.syp,
+        unit_price_usd: unit.usd,
       })
     }
 

@@ -444,11 +444,11 @@ export default function NewStaffOrderPage() {
     if (deliveryType === 'shipping' && !shippingCompany) { toast.error('اختر شركة الشحن'); return }
     if (deliveryType === 'shipping' && !address.trim()) { toast.error('اختر المركز / العنوان'); return }
 
-    // Merge lines that have the exact same product + color + size (sum quantities),
-    // so two identical lines don't bypass the stock check. Keeps the first line's price.
+    // Merge lines that have the exact same product + color + size + price. Price is part
+    // of the key so an exchange piece (0) never swallows a paid one of the same size.
     const merged = new Map<string, { product_id: string; color: string | null; size: number | null; quantity: number; max_stock: number | null; name: string; unit_price_syp: number; unit_price_usd: number }>()
     for (const l of cart) {
-      const k = `${l.product_id}|${l.color ?? ''}|${l.size ?? ''}`
+      const k = `${l.product_id}|${l.color ?? ''}|${l.size ?? ''}|${l.unit_price_syp}|${l.unit_price_usd}`
       const existing = merged.get(k)
       if (existing) existing.quantity += l.quantity
       else merged.set(k, { product_id: l.product_id, color: l.color, size: l.size, quantity: l.quantity, max_stock: l.max_stock, name: l.name, unit_price_syp: l.unit_price_syp, unit_price_usd: l.unit_price_usd })
@@ -456,7 +456,15 @@ export default function NewStaffOrderPage() {
     // Stock check (client-side, friendlier than a server error).
     // Skipped for reservations — they intentionally allow out-of-stock sizes.
     if (!isReservation) {
-      for (const m of Array.from(merged.values())) {
+      // Per size, whatever the price: lines of the same size share its stock.
+      const bySize = new Map<string, { quantity: number; max_stock: number | null; name: string }>()
+      for (const l of cart) {
+        const k = `${l.product_id}|${l.color ?? ''}|${l.size ?? ''}`
+        const e = bySize.get(k)
+        if (e) e.quantity += l.quantity
+        else bySize.set(k, { quantity: l.quantity, max_stock: l.max_stock, name: l.name })
+      }
+      for (const m of Array.from(bySize.values())) {
         if (m.max_stock !== null && m.quantity > m.max_stock) {
           toast.error(`الكمية المطلوبة من "${m.name}" (${m.quantity}) تتجاوز المتاح (${m.max_stock})`)
           return

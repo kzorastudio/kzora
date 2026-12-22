@@ -115,7 +115,8 @@ export default function StatsDashboard({
     return {
       syp: totalSYP,
       usd: totalUSD,
-      count: thisMonthOrders.length
+      // exchanges are not sales (is_exchange is set in app/admin/stats/page.tsx)
+      count: thisMonthOrders.filter(o => !o.is_exchange).length
     }
   }, [initialOrders])
 
@@ -137,7 +138,7 @@ export default function StatsDashboard({
     const piecesSold = activeItems.reduce((sum, item) => sum + item.quantity, 0)
 
     // Average Order Value (AOV)
-    const orderCount = activeOrders.length
+    const orderCount = activeOrders.filter(o => !o.is_exchange).length
     const aovSYP = orderCount > 0 ? Math.round(activeSYP / orderCount) : 0
     const aovUSD = orderCount > 0 ? Number((activeUSD / orderCount).toFixed(2)) : 0
 
@@ -223,7 +224,7 @@ export default function StatsDashboard({
       }
       govMap[gov].salesSYP += Number(o.total_syp)
       govMap[gov].salesUSD += Number(o.total_usd)
-      govMap[gov].count += 1
+      if (!o.is_exchange) govMap[gov].count += 1
     })
 
     return Object.values(govMap)

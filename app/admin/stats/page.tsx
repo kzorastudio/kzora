@@ -1,5 +1,6 @@
 import { requireCapability } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin, fetchAllRows } from '@/lib/supabase'
+import { goodsSales, groupLinesByOrder, isExchangeLine, isExchangeOrder } from '@/lib/sales'
 import StatsDashboard from '@/components/admin/StatsDashboard'
 
 export const dynamic = 'force-dynamic'
@@ -64,20 +65,16 @@ export default async function AdminStatsPage() {
     )
   ])
 
-  // Sales figures show the value of goods only: shipping fees are taken out of
-  // every order total.
-  const ordersNet = orders.map(o => ({
-    ...o,
-    total_syp: Math.max(0, Number(o.total_syp) - Number(o.shipping_fee_syp || 0)),
-    total_usd: Math.max(0, Number(o.total_usd) - Number(o.shipping_fee_usd || 0)),
-  }))
-
-  // A piece entered at price 0 is an exchange/replacement (staff orders), not a sale:
-  // leave it out of "pieces sold" and the top-products ranking. Real catalogue prices
-  // are always > 0 in both currencies, so either price being 0 marks an exchange.
-  const soldItems = orderItems.filter(
-    it => Number(it.unit_price_syp) > 0 && Number(it.unit_price_usd) > 0
-  )
+  // Sales figures show the value of goods sold only: shipping fees and exchange
+  // pieces (price 0) are taken out — see lib/sales.ts. Exchange orders stay in the
+  // list, flagged, so the status breakdown still covers every order.
+  const linesByOrder = groupLinesByOrder(orderItems as any[])
+  const ordersNet = orders.map(o => {
+    const lines = linesByOrder.get(o.id) ?? []
+    const sales = goodsSales(o, lines)
+    return { ...o, total_syp: sales.syp, total_usd: sales.usd, is_exchange: isExchangeOrder(lines) }
+  })
+  const soldItems = orderItems.filter(it => !isExchangeLine(it))
 
   return (
     <div className="flex flex-col min-h-screen bg-surface w-full max-w-full overflow-x-hidden" dir="rtl">
