@@ -54,7 +54,7 @@ async function getCategoryProducts(categoryId: string): Promise<ProductFull[]> {
     `)
     .eq('is_published', true)
     .eq('category_id', categoryId)
-    .order('created_at', { ascending: false })
+    .order('listed_at', { ascending: false })
     .order('stock_status', { ascending: true })
     .order('sort_order', { ascending: true, nullsFirst: false })
 

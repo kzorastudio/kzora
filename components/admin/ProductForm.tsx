@@ -970,7 +970,7 @@ export default function ProductForm({
                   })}
                   </div>
                   <p className="text-[11px] font-arabic text-secondary leading-relaxed">
-                    «وصل حديثاً» يظهر للزبائن {NEW_TAG_DAYS} يوماً من يوم تفعيله، ثم يختفي وحده.
+                    «وصل حديثاً» يظهر للزبائن {NEW_TAG_DAYS} يوماً من يوم تفعيله، ثم يختفي وحده. وتفعيله يرفع الموديل إلى أول القائمة.
                   </p>
                   {newTagExpired && field.value?.includes('new') && (
                     <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-arabic text-amber-900">

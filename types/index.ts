@@ -53,6 +53,8 @@ export interface Product {
   video_position?: number | null // 0 = first, 1 = second, -1 = last
   /** When «وصل حديثاً» was last turned on (supabase/add_new_tag_since.sql). */
   new_tag_since?: string | null
+  /** Computed by the database: the later of created_at and new_tag_since. Orders the store (supabase/add_product_listed_at.sql). */
+  listed_at?: string
   created_at: string
   updated_at: string
 }

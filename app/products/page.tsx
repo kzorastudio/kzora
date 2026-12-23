@@ -146,7 +146,7 @@ async function getInitialProducts(params: Record<string, string | undefined>): P
     }
 
     // Available first, limited quantity next, sold-out models last — then the chosen sort,
-    // then newest first. stock_status sorts alphabetically into exactly that order:
+    // then newest first (listed_at: added, or «وصل حديثاً» turned on). stock_status sorts alphabetically into exactly that order:
     // in_stock < low_stock < out_of_stock.
     query = query.order('stock_status', { ascending: true })
     switch (params.sort) {
@@ -154,7 +154,7 @@ async function getInitialProducts(params: Record<string, string | undefined>): P
       case 'price_desc':  query = query.order('price_syp', { ascending: false }); break
       case 'most_viewed': query = query.order('view_count', { ascending: false }); break
     }
-    query = query.order('created_at', { ascending: false })
+    query = query.order('listed_at', { ascending: false })
 
     const limit = 24
     const page = Math.max(1, parseInt(params.page ?? '1', 10) || 1)

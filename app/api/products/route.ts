@@ -250,7 +250,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Sort: available first, limited quantity next, sold-out models last — then the chosen
-    // sort, then newest first. stock_status sorts alphabetically into exactly that order:
+    // sort, then newest first (listed_at: added, or «وصل حديثاً» turned on). stock_status sorts alphabetically into exactly that order:
     // in_stock < low_stock < out_of_stock.
     query = query.order('stock_status', { ascending: true })
 
@@ -268,7 +268,7 @@ export async function GET(request: NextRequest) {
       default:
         break
     }
-    query = query.order('created_at', { ascending: false })
+    query = query.order('listed_at', { ascending: false })
 
     query = query.range(offset, offset + limit - 1)
 
