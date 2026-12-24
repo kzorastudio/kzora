@@ -15,6 +15,7 @@ RETURNS JSONB
 LANGUAGE sql
 STABLE
 SET search_path = public, pg_temp
+SET statement_timeout = '30s'
 AS $$
   WITH s AS (
     SELECT session_id, max(visited_at) AS last_at
@@ -36,50 +37,68 @@ RETURNS JSONB
 LANGUAGE sql
 STABLE
 SET search_path = public, pg_temp
-SET work_mem = '16MB'
+SET statement_timeout = '30s'
+SET work_mem = '32MB'
 AS $$
-  WITH v AS MATERIALIZED (
-    SELECT
-      session_id,
-      COALESCE(NULLIF(split_part(page_path, '?', 1), ''), '/') AS path,
-      lower(COALESCE(user_agent, '')) AS ua,
-      visited_at,
-      to_char((visited_at AT TIME ZONE 'UTC') + INTERVAL '3 hours', 'YYYY-MM-DD') AS day,
-      floor(extract(epoch FROM (visited_at - p_week0)) / 604800)::int AS week
-    FROM site_visits
-    WHERE visited_at >= p_from AND visited_at < p_to
+  -- كل جزء يعدّ مباشرة من الجدول: أسرع بكثير من حفظ نسخة مؤقتة من السجل.
+  WITH
+  sess AS (
+    SELECT session_id, count(*) AS n FROM site_visits
+    WHERE visited_at >= p_from AND visited_at < p_to GROUP BY session_id
   ),
-  sess AS (SELECT session_id, count(*) AS n FROM v GROUP BY session_id),
   -- الصفحات
-  pg AS (SELECT path, session_id, count(*) AS n, min(visited_at) AS first_at FROM v GROUP BY path, session_id),
+  pg AS (
+    SELECT COALESCE(NULLIF(split_part(page_path, '?', 1), ''), '/') AS path, session_id, count(*) AS n, min(visited_at) AS first_at
+    FROM site_visits
+    WHERE visited_at >= p_from AND visited_at < p_to GROUP BY 1, 2
+  ),
   top AS (
     SELECT path, sum(n) AS views, count(*) AS uniq, min(first_at) AS first_at
     FROM pg GROUP BY path ORDER BY views DESC, first_at LIMIT 5
   ),
   -- الأيام والأشهر والأسابيع
-  ds AS (SELECT day, session_id, count(*) AS n FROM v GROUP BY day, session_id),
-  days AS (SELECT day AS k, sum(n) AS v, count(*) AS u FROM ds GROUP BY day),
-  ms AS (SELECT left(day, 7) AS k, session_id, sum(n) AS n FROM ds GROUP BY 1, 2),
-  months AS (SELECT k, sum(n) AS v, count(*) AS u FROM ms GROUP BY k),
-  ws AS (SELECT week, session_id, count(*) AS n FROM v WHERE week BETWEEN 0 AND 11 GROUP BY week, session_id),
-  weeks AS (SELECT week AS k, sum(n) AS v, count(*) AS u FROM ws GROUP BY week),
-  -- الأجهزة والمتصفحات: نفس قواعد الصفحة، مرة واحدة لكل نوع جهاز
-  uas AS (SELECT ua, count(*) AS n FROM v GROUP BY ua),
+  ds AS MATERIALIZED (
+    SELECT ((visited_at AT TIME ZONE 'UTC') + INTERVAL '3 hours')::date AS day, hashtextextended(session_id, 0) AS sid, count(*) AS n
+    FROM site_visits
+    WHERE visited_at >= p_from AND visited_at < p_to GROUP BY 1, 2
+  ),
+  days AS (SELECT to_char(day, 'YYYY-MM-DD') AS k, sum(n) AS v, count(*) AS u FROM ds GROUP BY day),
+  ms AS (SELECT date_trunc('month', day::timestamp) AS m, sid, sum(n) AS n FROM ds GROUP BY 1, 2),
+  months AS (SELECT to_char(m, 'YYYY-MM') AS k, sum(n) AS v, count(*) AS u FROM ms GROUP BY m),
+  ws AS (
+    SELECT floor(extract(epoch FROM (visited_at - p_week0)) / 604800)::int AS week, hashtextextended(session_id, 0) AS sid, count(*) AS n
+    FROM site_visits
+    WHERE visited_at >= p_from AND visited_at < p_to GROUP BY 1, 2
+  ),
+  weeks AS (SELECT week AS k, sum(n) AS v, count(*) AS u FROM ws WHERE week BETWEEN 0 AND 11 GROUP BY week),
+  -- الأجهزة والمتصفحات: نفس قواعد الصفحة. بحث نصي بسيط لأن أنواع الأجهزة بعشرات الآلاف.
+  raw AS (
+    SELECT user_agent, count(*) AS n FROM site_visits
+    WHERE visited_at >= p_from AND visited_at < p_to GROUP BY user_agent
+  ),
+  uas AS MATERIALIZED (SELECT lower(COALESCE(user_agent, '')) AS ua, n FROM raw),
+  flags AS MATERIALIZED (
+    SELECT n,
+      strpos(ua, 'tablet') > 0 OR strpos(ua, 'ipad') > 0 OR strpos(ua, 'playbook') > 0 OR strpos(ua, 'silk') > 0 AS is_tablet,
+      strpos(ua, 'mobile') > 0 OR strpos(ua, 'android') > 0 OR strpos(ua, 'phone') > 0 AS is_mobile,
+      strpos(ua, 'chrome') > 0 OR strpos(ua, 'crios') > 0 AS chrome,
+      strpos(ua, 'safari') > 0 AS safari,
+      strpos(ua, 'firefox') > 0 OR strpos(ua, 'fxios') > 0 AS firefox,
+      strpos(ua, 'edg') > 0 AS edge,
+      strpos(ua, 'opr') > 0 OR strpos(ua, 'opera') > 0 AS opera
+    FROM uas
+  ),
   cls AS (
     SELECT n,
+      CASE WHEN is_tablet THEN 'tablet' WHEN is_mobile THEN 'mobile' ELSE 'desktop' END AS device,
       CASE
-        WHEN ua ~ 'tablet|ipad|playbook|silk'  THEN 'tablet'
-        WHEN ua ~ 'mobile|android|iphone|phone' THEN 'mobile'
-        ELSE 'desktop'
-      END AS device,
-      CASE
-        WHEN ua ~ 'chrome|crios' AND ua !~ 'edge|edg' AND ua !~ 'opr|opera' THEN 'chrome'
-        WHEN ua ~ 'safari' AND ua !~ 'chrome|crios' AND ua !~ 'edge|edg'    THEN 'safari'
-        WHEN ua ~ 'firefox|fxios' THEN 'firefox'
-        WHEN ua ~ 'edge|edg'      THEN 'edge'
+        WHEN chrome AND NOT edge AND NOT opera  THEN 'chrome'
+        WHEN safari AND NOT chrome AND NOT edge THEN 'safari'
+        WHEN firefox THEN 'firefox'
+        WHEN edge    THEN 'edge'
         ELSE 'other'
       END AS browser
-    FROM uas
+    FROM flags
   )
   SELECT jsonb_build_object(
     'pageviews', (SELECT COALESCE(sum(n), 0) FROM sess),
