@@ -25,10 +25,10 @@ export async function GET(request: NextRequest) {
         let q = db.from('products').select('id, name, category_id')
         if (productId) q = q.eq('id', productId)
         else if (categoryId) q = q.eq('category_id', categoryId)
-        return q.order('id').range(from, to)
+        // Newest first, the same order as the product picker.
+        return q.order('listed_at', { ascending: false }).order('id').range(from, to)
       }
     )
-    products.sort((a, b) => a.name.trim().localeCompare(b.name.trim(), 'ar'))
 
     const sheet = await buildCountSheet(products)
     return NextResponse.json(sheet)

@@ -49,6 +49,10 @@ function readDraft(): Draft {
 
 const ALL = '__all__'
 
+/** Order of the products in the picker and the sheet. The API sends newest first. */
+type SortOrder = 'newest' | 'oldest'
+const SORT_KEY = 'kzora-inventory-sort'
+
 /** «18/12» and «2:04 ص» — the day over the time, narrow enough for a phone. */
 function shortDate(iso: string): { day: string; time: string } {
   const d = new Date(iso)
@@ -62,6 +66,7 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true)
   const [category, setCategory] = useState<string>('')
   const [product, setProduct] = useState<string>('')
+  const [sort, setSort] = useState<SortOrder>('newest')
   const [sheet, setSheet] = useState<CountSheet | null>(null)
   const [scopeLabel, setScopeLabel] = useState('')
   const [lastQuery, setLastQuery] = useState('')
@@ -102,10 +107,24 @@ export default function InventoryPage() {
     } catch { /* private mode */ }
   }, [counts])
 
-  const productsInCategory = useMemo(
-    () => (data?.products ?? []).filter((p) => !category || category === ALL || p.category_id === category),
-    [data, category]
-  )
+  // The chosen order is remembered on this device.
+  useEffect(() => {
+    try { if (localStorage.getItem(SORT_KEY) === 'oldest') setSort('oldest') } catch { /* private mode */ }
+  }, [])
+  function changeSort(next: SortOrder) {
+    setSort(next)
+    try { localStorage.setItem(SORT_KEY, next) } catch { /* private mode */ }
+  }
+
+  const productsInCategory = useMemo(() => {
+    const list = (data?.products ?? []).filter((p) => !category || category === ALL || p.category_id === category)
+    return sort === 'oldest' ? list.reverse() : list
+  }, [data, category, sort])
+
+  const sheetProducts = useMemo(() => {
+    const list = sheet?.products ?? []
+    return sort === 'oldest' ? [...list].reverse() : list
+  }, [sheet, sort])
 
   async function fetchSheet(query: string, label: string, keepStale = false) {
     setSheetLoading(true)
@@ -295,7 +314,7 @@ export default function InventoryPage() {
         {data && (
           <div className="bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3">
             <h2 className="text-sm font-arabic font-bold text-on-surface">ماذا ستعدّ الآن؟</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto] gap-3 items-end">
               <label className="flex flex-col gap-1 text-xs font-arabic text-secondary">
                 القسم
                 <select
@@ -306,6 +325,17 @@ export default function InventoryPage() {
                   <option value="">اختر قسماً</option>
                   {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   <option value={ALL}>كل المنتجات</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-arabic text-secondary">
+                ترتيب المنتجات
+                <select
+                  value={sort}
+                  onChange={(e) => changeSort(e.target.value as SortOrder)}
+                  className="px-3 py-2.5 rounded-xl bg-surface-container text-sm text-on-surface outline-none"
+                >
+                  <option value="newest">الأحدث أولاً</option>
+                  <option value="oldest">الأقدم أولاً</option>
                 </select>
               </label>
               <label className="flex flex-col gap-1 text-xs font-arabic text-secondary">
@@ -372,7 +402,7 @@ export default function InventoryPage() {
               </p>
             )}
 
-            {sheet.products.map((p) => (
+            {sheetProducts.map((p) => (
               <ProductCountCard
                 key={p.id}
                 product={p}
@@ -634,8 +664,12 @@ function ProductCountCard({
                 <th className="text-right font-medium px-1.5 sm:px-2 py-2">النتيجة</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-outline-variant/20">
-              {product.variants.map((v) => {
+            <tbody>
+              {product.variants.map((v, i) => {
+                // A thick line where a new colour starts, a thin one between sizes.
+                const line = i === 0 ? ''
+                  : product.variants[i - 1].color !== v.color ? 'border-t-4 border-on-surface/70'
+                  : 'border-t border-outline-variant/20'
                 const entry = counts[v.variant_id]
                 const raw = entry?.value ?? ''
                 const outdated = !!entry && raw !== '' && entry.basis !== v.expected
@@ -643,7 +677,7 @@ function ProductCountCard({
                 const valid = n !== null && Number.isInteger(n) && n >= 0
                 const after = valid ? websiteAfterCount(n!, v.pending) : null
                 return (
-                  <tr key={v.variant_id} className={stale.has(v.variant_id) || outdated ? 'bg-amber-50' : ''}>
+                  <tr key={v.variant_id} className={`${line} ${stale.has(v.variant_id) || outdated ? 'bg-amber-50' : ''}`}>
                     <td className="px-1.5 sm:px-2 py-2 sm:whitespace-nowrap">{v.color || '—'}</td>
                     <td className="px-1.5 sm:px-2 py-2">{v.size || '—'}</td>
                     <td className={`px-2 py-2 hidden sm:table-cell ${v.website < 0 ? 'text-red-700 font-bold' : ''}`} dir="ltr" style={{ textAlign: 'right' }}>{v.website}</td>

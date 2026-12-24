@@ -21,10 +21,11 @@ export async function GET(request: NextRequest) {
       (from, to) => db
         .from('products')
         .select('id, name, category_id, is_published')
+        // Newest first, like the store (listed_at: added, or «وصل حديثاً» turned on).
+        .order('listed_at', { ascending: false })
         .order('id')
         .range(from, to)
     )
-    products.sort((a, b) => a.name.trim().localeCompare(b.name.trim(), 'ar'))
 
     const { data: history, error } = await db
       .from('inventory_counts')
