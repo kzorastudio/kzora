@@ -31,13 +31,15 @@ import { formatCurrency, STOCK_STATUS_LABELS, ORDER_STATUS_LABELS, getSyriaDateP
 import { motion, AnimatePresence } from 'framer-motion'
 import Link from 'next/link'
 import AdminHeader from '@/components/admin/AdminHeader'
+import type { VisitPair, VisitReports } from '@/lib/visitReport'
 
 interface StatsDashboardProps {
   initialOrders: any[]
   initialOrderItems: any[]
   initialVariants: any[]
   initialProducts: any[]
-  initialVisits?: any[]
+  /** Visitor figures per period, already counted (lib/visitStats.ts). */
+  visitReports: VisitReports
 }
 
 type Timeframe = 'current_month' | 'last_month' | 'last_3_months' | 'current_year' | 'all'
@@ -48,7 +50,7 @@ export default function StatsDashboard({
   initialOrderItems,
   initialVariants,
   initialProducts,
-  initialVisits = []
+  visitReports
 }: StatsDashboardProps) {
   const [timeframe, setTimeframe] = useState<Timeframe>('current_month')
   const [currency, setCurrency] = useState<CurrencyType>('SYP')
@@ -464,65 +466,25 @@ export default function StatsDashboard({
     }
   }, [chartPoints, currency])
 
-  // 11. Filter visits based on timeframe (using Syria timezone)
-  const filteredVisits = useMemo(() => {
-    const now = new Date()
-    const { year: currentYear, month: currentMonth } = getSyriaDateParts(now)
-
-    return initialVisits.filter(v => {
-      const { year: visitYear, month: visitMonth } = getSyriaDateParts(v.visited_at)
-
-      if (timeframe === 'current_month') {
-        return visitYear === currentYear && visitMonth === currentMonth
-      }
-      if (timeframe === 'last_month') {
-        const targetMonth = currentMonth === 0 ? 11 : currentMonth - 1
-        const targetYear = currentMonth === 0 ? currentYear - 1 : currentYear
-        return visitYear === targetYear && visitMonth === targetMonth
-      }
-      if (timeframe === 'last_3_months') {
-        const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-        return new Date(v.visited_at) >= ninetyDaysAgo
-      }
-      if (timeframe === 'current_year') {
-        return visitYear === currentYear
-      }
-      return true // 'all'
-    })
-  }, [initialVisits, timeframe])
+  // 11. Visitor figures of the chosen timeframe
+  const visitReport = visitReports[timeframe]
 
   // 12. Visitor KPIs (Unique visitors, pageviews, pages/session, bounce rate)
   const visitorKPIs = useMemo(() => {
-    const totalPageviews = filteredVisits.length
-    const sessionPageviews: Record<string, number> = {}
-    
-    filteredVisits.forEach(v => {
-      sessionPageviews[v.session_id] = (sessionPageviews[v.session_id] || 0) + 1
-    })
-    
-    const uniqueVisitors = Object.keys(sessionPageviews).length
-    const pagesPerSession = uniqueVisitors > 0 ? (totalPageviews / uniqueVisitors).toFixed(1) : '0'
-    
-    // Count bounces (sessions with only 1 pageview in this period)
-    let bounces = 0
-    Object.values(sessionPageviews).forEach(count => {
-      if (count === 1) bounces++
-    })
-    
-    const bounceRate = uniqueVisitors > 0 ? Math.round((bounces / uniqueVisitors) * 100) : 0
-    
+    const { pageviews: totalPageviews, unique: uniqueVisitors, bounces } = visitReport
     return {
       totalPageviews,
       uniqueVisitors,
-      pagesPerSession,
-      bounceRate
+      pagesPerSession: uniqueVisitors > 0 ? (totalPageviews / uniqueVisitors).toFixed(1) : '0',
+      bounceRate: uniqueVisitors > 0 ? Math.round((bounces / uniqueVisitors) * 100) : 0
     }
-  }, [filteredVisits])
+  }, [visitReport])
 
   // 13. Visitor Chart points (daily/weekly/monthly depending on timeframe)
   const visitorChartPoints = useMemo(() => {
-    const now = new Date()
-    const { year: currentYear, month: currentMonth } = getSyriaDateParts(now)
+    const { year: currentYear, month: currentMonth } = getSyriaDateParts(new Date())
+    const point = (label: string, pair?: VisitPair) => ({ label, pageviews: pair?.[0] ?? 0, unique: pair?.[1] ?? 0 })
+    const pad = (n: number) => String(n).padStart(2, '0')
 
     if (timeframe === 'current_month' || timeframe === 'last_month') {
       let targetYear = currentYear
@@ -534,121 +496,30 @@ export default function StatsDashboard({
       }
 
       const numDays = new Date(targetYear, targetMonth + 1, 0).getDate()
-      const dailyData = Array.from({ length: numDays }, (_, i) => ({
-        day: i + 1,
-        pageviews: 0,
-        sessions: new Set<string>()
-      }))
-
-      filteredVisits.forEach(v => {
-        const { year: vYear, month: vMonth, day: vDay } = getSyriaDateParts(v.visited_at)
-        if (vYear === targetYear && vMonth === targetMonth) {
-          if (vDay >= 1 && vDay <= numDays) {
-            dailyData[vDay - 1].pageviews++
-            dailyData[vDay - 1].sessions.add(v.session_id)
-          }
-        }
-      })
-
-      return dailyData.map(d => ({
-        label: `${d.day}/${targetMonth + 1}`,
-        pageviews: d.pageviews,
-        unique: d.sessions.size
-      }))
+      return Array.from({ length: numDays }, (_, i) =>
+        point(`${i + 1}/${targetMonth + 1}`, visitReport.days[`${targetYear}-${pad(targetMonth + 1)}-${pad(i + 1)}`])
+      )
     }
 
     if (timeframe === 'last_3_months') {
-      // Group by weeks
-      const numWeeks = 12
-      const weeklyData = Array.from({ length: numWeeks }, (_, i) => {
-        const oneWeekMs = 7 * 24 * 60 * 60 * 1000
-        const end = new Date(now.getTime() - (numWeeks - 1 - i) * oneWeekMs)
-        const start = new Date(end.getTime() - oneWeekMs)
-        return {
-          label: `أسبوع ${i + 1}`,
-          start,
-          end,
-          pageviews: 0,
-          sessions: new Set<string>()
-        }
-      })
-
-      filteredVisits.forEach(v => {
-        const vDate = new Date(v.visited_at)
-        const bucket = weeklyData.find(w => vDate >= w.start && vDate < w.end)
-        if (bucket) {
-          bucket.pageviews++
-          bucket.sessions.add(v.session_id)
-        }
-      })
-
-      return weeklyData.map(w => ({
-        label: w.label,
-        pageviews: w.pageviews,
-        unique: w.sessions.size
-      }))
+      return Array.from({ length: 12 }, (_, i) => point(`أسبوع ${i + 1}`, visitReport.weeks[String(i)]))
     }
 
     const monthNames = ['كانون 2', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين 1', 'تشرين 2', 'كانون 1']
 
     if (timeframe === 'current_year') {
-      const targetYear = currentYear
-      const monthlyData = monthNames.map((name, idx) => ({
-        label: name,
-        monthIdx: idx,
-        pageviews: 0,
-        sessions: new Set<string>()
-      }))
-
-      filteredVisits.forEach(v => {
-        const { year: vYear, month: vMonth } = getSyriaDateParts(v.visited_at)
-        if (vYear === targetYear) {
-          if (vMonth >= 0 && vMonth < 12) {
-            monthlyData[vMonth].pageviews++
-            monthlyData[vMonth].sessions.add(v.session_id)
-          }
-        }
-      })
-
-      return monthlyData.map(m => ({
-        label: m.label,
-        pageviews: m.pageviews,
-        unique: m.sessions.size
-      }))
+      return monthNames.map((name, idx) => point(name, visitReport.months[`${currentYear}-${pad(idx + 1)}`]))
     }
 
     // timeframe === 'all'
-    const yearlyMonthlyMap: Record<string, { pageviews: number; sessions: Set<string>; date: Date }> = {}
-    filteredVisits.forEach(v => {
-      const { year: vYear, month: vMonth } = getSyriaDateParts(v.visited_at)
-      const key = `${vYear}-${String(vMonth + 1).padStart(2, '0')}`
-      if (!yearlyMonthlyMap[key]) {
-        yearlyMonthlyMap[key] = { pageviews: 0, sessions: new Set(), date: new Date(vYear, vMonth, 1) }
-      }
-      yearlyMonthlyMap[key].pageviews++
-      yearlyMonthlyMap[key].sessions.add(v.session_id)
-    })
-
-    const sortedKeys = Object.keys(yearlyMonthlyMap).sort().slice(-12) // Show last 12 active months
-    if (sortedKeys.length === 0) {
-      return monthNames.slice(0, currentMonth + 1).map(name => ({
-        label: name,
-        pageviews: 0,
-        unique: 0
-      }))
-    }
+    const sortedKeys = Object.keys(visitReport.months).sort().slice(-12) // Show last 12 active months
+    if (sortedKeys.length === 0) return monthNames.slice(0, currentMonth + 1).map(name => point(name))
 
     return sortedKeys.map(k => {
-      const data = yearlyMonthlyMap[k]
-      const month = data.date.getMonth()
-      const yearShort = data.date.getFullYear() % 100
-      return {
-        label: `${monthNames[month]} '${yearShort}`,
-        pageviews: data.pageviews,
-        unique: data.sessions.size
-      }
+      const [year, month] = k.split('-').map(Number)
+      return point(`${monthNames[month - 1]} '${year % 100}`, visitReport.months[k])
     })
-  }, [filteredVisits, timeframe])
+  }, [visitReport, timeframe])
 
   // 14. Custom SVG visitor chart calculations
   const visitorChartConfig = useMemo(() => {
@@ -734,88 +605,32 @@ export default function StatsDashboard({
   }, [visitorChartPoints])
 
   // 15. Top Visited Pages (Paths)
-  const topPages = useMemo(() => {
-    const pageMap: Record<string, { path: string; views: number; uniqueSet: Set<string> }> = {}
-    
-    filteredVisits.forEach(v => {
-      // Clean path (remove query parameters if any)
-      const path = v.page_path.split('?')[0] || '/'
-      if (!pageMap[path]) {
-        pageMap[path] = { path, views: 0, uniqueSet: new Set() }
-      }
-      pageMap[path].views++
-      pageMap[path].uniqueSet.add(v.session_id)
-    })
-    
-    return Object.values(pageMap)
-      .map(p => ({
-        path: p.path,
-        views: p.views,
-        unique: p.uniqueSet.size
-      }))
-      .sort((a, b) => b.views - a.views)
-      .slice(0, 5)
-  }, [filteredVisits])
+  const topPages = visitReport.pages
 
   // 16. Device & Browser Distributions
   const visitorShare = useMemo(() => {
-    let mobileCount = 0
-    let desktopCount = 0
-    let tabletCount = 0
-
-    const browsersMap: Record<string, number> = {
-      'Chrome': 0,
-      'Safari': 0,
-      'Firefox': 0,
-      'Edge': 0,
-      'أخرى': 0
-    }
-
-    filteredVisits.forEach(v => {
-      const uaLower = (v.user_agent || '').toLowerCase()
-      
-      // Classify device
-      if (/tablet|ipad|playbook|silk/i.test(uaLower)) {
-        tabletCount++
-      } else if (/mobile|android|iphone|phone/i.test(uaLower)) {
-        mobileCount++
-      } else {
-        desktopCount++
-      }
-
-      // Classify browser
-      if (/chrome|crios/i.test(uaLower) && !/edge|edg/i.test(uaLower) && !/opr|opera/i.test(uaLower)) {
-        browsersMap['Chrome']++
-      } else if (/safari/i.test(uaLower) && !/chrome|crios/i.test(uaLower) && !/edge|edg/i.test(uaLower)) {
-        browsersMap['Safari']++
-      } else if (/firefox|fxios/i.test(uaLower)) {
-        browsersMap['Firefox']++
-      } else if (/edge|edg/i.test(uaLower)) {
-        browsersMap['Edge']++
-      } else {
-        browsersMap['أخرى']++
-      }
-    })
-
-    const total = filteredVisits.length || 1
+    const total = visitReport.pageviews || 1
+    const share = (name: string, count = 0) => ({ name, count, percentage: Math.round((count / total) * 100) })
+    const { devices, browsers } = visitReport
 
     const deviceStats = [
-      { name: 'الهاتف المحمول', count: mobileCount, percentage: Math.round((mobileCount / total) * 100) },
-      { name: 'سطح المكتب', count: desktopCount, percentage: Math.round((desktopCount / total) * 100) },
-      { name: 'الجهاز اللوحي', count: tabletCount, percentage: Math.round((tabletCount / total) * 100) }
+      share('الهاتف المحمول', devices.mobile),
+      share('سطح المكتب', devices.desktop),
+      share('الجهاز اللوحي', devices.tablet)
     ].filter(d => d.count > 0)
 
-    const browserStats = Object.entries(browsersMap)
-      .map(([name, count]) => ({
-        name,
-        count,
-        percentage: Math.round((count / total) * 100)
-      }))
+    const browserStats = [
+      share('Chrome', browsers.chrome),
+      share('Safari', browsers.safari),
+      share('Firefox', browsers.firefox),
+      share('Edge', browsers.edge),
+      share('أخرى', browsers.other)
+    ]
       .filter(b => b.count > 0)
       .sort((a, b) => b.count - a.count)
 
     return { deviceStats, browserStats }
-  }, [filteredVisits])
+  }, [visitReport])
 
   // Handler for manual refresh simulation
   const handleRefresh = () => {

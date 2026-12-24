@@ -1,6 +1,7 @@
 import { requireCapability } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin, fetchAllRows } from '@/lib/supabase'
 import { goodsSales, groupLinesByOrder, isExchangeLine, isExchangeOrder } from '@/lib/sales'
+import { loadVisitReports } from '@/lib/visitStats'
 import StatsDashboard from '@/components/admin/StatsDashboard'
 
 export const dynamic = 'force-dynamic'
@@ -10,18 +11,16 @@ export default async function AdminStatsPage() {
   // Revenue figures are sensitive — only tiers with view_stats may open this page.
   await requireCapability('view_stats')
 
-  const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()
-
   // Fetch orders, order items, product variants, products, and site visits in parallel.
   // NOTE: PostgREST caps every response at 1000 rows regardless of `.limit()`, so
-  // large datasets (orders, order_items, site_visits) MUST be paginated with
-  // fetchAllRows — otherwise the "actual visit count" and sales totals are wrong.
+  // large datasets (orders, order_items) MUST be paginated with
+  // fetchAllRows — otherwise the sales totals are wrong.
   const [
     orders,
     orderItems,
     variants,
     products,
-    visits
+    visitReports
   ] = await Promise.all([
     fetchAllRows((from, to) =>
       supabaseAdmin
@@ -54,15 +53,8 @@ export default async function AdminStatsPage() {
         .order('id', { ascending: true })
         .range(from, to)
     ),
-    fetchAllRows((from, to) =>
-      supabaseAdmin
-        .from('site_visits')
-        .select('session_id, page_path, user_agent, visited_at')
-        .gte('visited_at', ninetyDaysAgo)
-        .order('visited_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to)
-    )
+    // Counted by the database: the visit log is far too large to load here.
+    loadVisitReports(),
   ])
 
   // Sales figures show the value of goods sold only: shipping fees and exchange
@@ -83,7 +75,7 @@ export default async function AdminStatsPage() {
         initialOrderItems={soldItems} 
         initialVariants={variants} 
         initialProducts={products} 
-        initialVisits={visits}
+        visitReports={visitReports}
       />
     </div>
   )

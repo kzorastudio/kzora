@@ -1,6 +1,7 @@
 import { Package, ShoppingBag, Clock, AlertTriangle, TrendingUp, Info, DollarSign } from 'lucide-react'
 import Link from 'next/link'
 import { supabaseAdmin, fetchAllRows } from '@/lib/supabase'
+import { loadVisitorCounts } from '@/lib/visitStats'
 import { goodsSales, groupLinesByOrder, isExchangeOrder, soldPieces } from '@/lib/sales'
 import AdminHeader from '@/components/admin/AdminHeader'
 import DashboardOverview from '@/components/admin/DashboardOverview'
@@ -46,11 +47,8 @@ async function getDashboardStats() {
     fetchAllRows((from, to) =>
       supabaseAdmin.from('orders').select('id, total_syp, total_usd, shipping_fee_syp, shipping_fee_usd, status, created_at').order('created_at', { ascending: false }).range(from, to)
     ),
-    // Fetch last 30 days visits (paginated — PostgREST caps responses at 1000 rows, so
-    // `.limit(100000)` alone silently truncated the real visit count)
-    fetchAllRows((from, to) =>
-      supabaseAdmin.from('site_visits').select('session_id, visited_at').gte('visited_at', last30d).order('visited_at', { ascending: true }).range(from, to)
-    ),
+    // Counted by the database: the visit log is far too large to load here.
+    loadVisitorCounts({ now: last15m, today: todayStart, d7: last7d, d30: last30d }),
     // Pieces per order, for «قطعة» beside the order count (ordered by the unique id
     // so pages never overlap or skip rows)
     fetchAllRows((from, to) =>
@@ -63,19 +61,8 @@ async function getDashboardStats() {
   const linesByOrder = groupLinesByOrder(orderItems as any[])
   const linesOf = (o: any) => linesByOrder.get(o.id) ?? []
 
-  // Filter function for visits
-  const filterVisits = (since: Date) => visits.filter(v => new Date(v.visited_at) >= since)
-
-  const activeNowVisits = filterVisits(new Date(now.getTime() - 15 * 60 * 1000))
-  const todayVisits = filterVisits(new Date(todayStart))
-  const last7dVisits = filterVisits(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000))
-  const last30dVisits = visits
-
-  // Unique session counters
-  const uniqueNow = new Set(activeNowVisits.map(v => v.session_id)).size
-  const uniqueToday = new Set(todayVisits.map(v => v.session_id)).size
-  const unique7d = new Set(last7dVisits.map(v => v.session_id)).size
-  const unique30d = new Set(last30dVisits.map(v => v.session_id)).size
+  // Unique visitors
+  const { now: uniqueNow, today: uniqueToday, d7: unique7d, d30: unique30d } = visits
 
   // Sales figures exclude shipping fees (goods value only)
   const netSyp = (o: any) => goodsSales(o, linesOf(o)).syp
