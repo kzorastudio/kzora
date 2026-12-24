@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Printer, CheckCircle2, XCircle, Loader2, Tag, FileText, RefreshCw } from 'lucide-react'
+import { Printer, CheckCircle2, XCircle, Loader2, Tag, FileText, RefreshCw, Truck } from 'lucide-react'
 import type { OrderFull } from '@/types'
 import { LabelPage, ReceiptBody, isElectroOrder, LABEL_W_MM, LABEL_H_MM, LABEL_PAD_MM } from './ReceiptLabel'
 
@@ -28,6 +28,7 @@ export default function PrintPreparationPage() {
   const [orders, setOrders] = useState<OrderFull[]>([])
   const [loading, setLoading] = useState(true)
   const [confirming, setConfirming] = useState(false)
+  const [transferring, setTransferring] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [printMode, setPrintMode] = useState<PrintMode>('label')
   const [jobKind, setJobKind] = useState<JobKind>('selection')
@@ -152,6 +153,29 @@ export default function PrintPreparationPage() {
     }
   }
 
+  // «تم التحويل للشحن»: sent to the company now, printed later. Changes nothing else.
+  async function handleTransferred() {
+    if (orders.length === 0) return
+    setTransferring(true)
+    try {
+      const res = await fetch('/api/admin/orders/mark-transferred', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: orders.map((o) => o.id) }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error || 'تعذر حفظ التحويل')
+      toast.success(`تم التحويل للشحن: ${d.updated} طلب`)
+      sessionStorage.removeItem('print_order_ids')
+      sessionStorage.removeItem('print_job_kind')
+      router.push(jobKind === 'batch' ? '/admin/shipping-batches' : '/admin/orders')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'تعذر حفظ التحويل', { duration: 7000 })
+    } finally {
+      setTransferring(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen gap-3">
@@ -162,6 +186,8 @@ export default function PrintPreparationPage() {
   }
 
   const isLabel = printMode === 'label'
+  // Only orders not sent, printed or shipped yet can be marked as transferred.
+  const canMark = orders.some((o) => !o.printed && !o.transferred_at && (o.status === 'pending' || o.status === 'confirmed'))
 
   return (
     <div dir="rtl" className="print-root bg-gray-200 min-h-screen text-black">
@@ -194,7 +220,8 @@ export default function PrintPreparationPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {jobKind === 'reprint' ? (
           <button
             onClick={() => loadOrders(true)}
             disabled={refreshing || printing}
@@ -203,6 +230,17 @@ export default function PrintPreparationPage() {
           >
             <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} /> تحديث
           </button>
+          ) : (
+          <button
+            onClick={handleTransferred}
+            disabled={transferring || confirming || !canMark}
+            title="أُرسلت الطلبات لشركة الشحن، والطباعة لاحقاً"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 text-white text-sm font-arabic font-bold hover:bg-orange-600 transition disabled:opacity-60"
+          >
+            {transferring ? <Loader2 className="animate-spin" size={16} /> : <Truck size={16} />}
+            تم التحويل للشحن
+          </button>
+          )}
           <button
             onClick={handlePrint}
             disabled={printing || orders.length === 0}
@@ -213,7 +251,7 @@ export default function PrintPreparationPage() {
           {jobKind !== 'reprint' && (
           <button
             onClick={handleConfirm}
-            disabled={confirming}
+            disabled={confirming || transferring}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 text-white text-sm font-arabic font-bold hover:bg-green-700 transition disabled:opacity-60"
           >
             {confirming ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
@@ -240,6 +278,7 @@ export default function PrintPreparationPage() {
             <b>خطوتان:</b> ① اضغط «بدء الطباعة الآن». ② بعد أن يطلع الورق كله اضغط «الورق طلع تمام ✓»، فتصبح الطلبات «تم الشحن»
             {jobKind === 'batch' && ' وتُحفظ الدفعة'}.
             <span className="block text-xs text-gray-600 mt-0.5">لم يطلع الورق؟ اضغط «إلغاء وتراجع»، ولا يتغيّر أي شيء.</span>
+            <span className="block text-xs text-orange-700 mt-0.5">أرسلتها للشركة الآن وستطبعها لاحقاً؟ اضغط «تم التحويل للشحن»، فتبقى برتقالية حتى تؤكد الطباعة.</span>
           </div>
         )}
         {loadedAt && (

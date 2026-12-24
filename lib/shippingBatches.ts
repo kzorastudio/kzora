@@ -315,6 +315,9 @@ export function isMissingTable(error: { code?: string; message?: string } | null
 
 export const BATCHES_SQL_FILE = 'supabase/add_shipping_batches.sql'
 
+/** Adds orders.transferred_at («تم التحويل للشحن»). */
+export const TRANSFER_SQL_FILE = 'supabase/add_order_transferred.sql'
+
 // ─── What counts as «جاهز للإرسال» (the store owner chooses) ─────────────────
 
 /** confirmed = «مؤكد» only · staff = «مؤكد» + manual (staff) orders even when

@@ -24,6 +24,9 @@ const SHIPPING_DISPLAY: Record<string, string> = {
   shipping: 'شحن شركات',
 }
 
+/** Sent to the shipping company, label not printed yet: orange until the print is confirmed. */
+const isTransferred = (o: Order) => !!o.transferred_at && !o.printed && (o.status === 'pending' || o.status === 'confirmed')
+
 interface OrderTableProps {
   orders: Order[]
   onStatusChange: (id: string, status: OrderStatus) => void
@@ -271,6 +274,7 @@ export default function OrderTable({
                 )}
                 <span className="text-sm font-label font-bold text-primary">{order.order_number}</span>
                 {order.printed && <span className="text-[9px] font-arabic bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">🖨️</span>}
+                {isTransferred(order) && <span className="text-[9px] font-arabic bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full">🚚 محوّل</span>}
                 {order.is_reservation && <span className="text-[9px] font-arabic bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full">🔖 حجز</span>}
               </div>
               <StatusBadge status={order.status} />
@@ -385,6 +389,7 @@ export default function OrderTable({
                       <div className="flex items-center gap-1.5">
                         {order.order_number}
                         {order.printed && <span className="text-[9px] font-arabic bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">🖨️ مطبوع</span>}
+                        {isTransferred(order) && <span className="text-[9px] font-arabic bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full">🚚 محوّل للشحن</span>}
                         {order.is_reservation && <span className="text-[9px] font-arabic bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full">🔖 حجز</span>}
                       </div>
                     </td>

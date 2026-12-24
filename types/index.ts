@@ -164,6 +164,8 @@ export interface Order {
   printed: boolean
   printed_at: string | null
   printed_by_id: string | null
+  /** «تم التحويل للشحن»: sent to the shipping company, label not printed yet (supabase/add_order_transferred.sql). */
+  transferred_at?: string | null
   created_at: string
   updated_at: string
 }

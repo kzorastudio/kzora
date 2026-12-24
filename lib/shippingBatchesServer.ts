@@ -50,6 +50,12 @@ export async function getReadyMode(): Promise<{ mode: ReadyMode; settable: boole
   return { mode: isReadyMode(v) ? v : DEFAULT_READY_MODE, settable: true }
 }
 
+/** True once supabase/add_order_transferred.sql has run (orders.transferred_at exists). */
+export async function transferReady(): Promise<boolean> {
+  const { error } = await db.from('orders').select('transferred_at').limit(1)
+  return !error
+}
+
 /** True once supabase/add_shipping_batches.sql has run. */
 export async function batchesReady(): Promise<boolean> {
   // Not a HEAD request: supabase-js reports no error for a HEAD on a missing table.

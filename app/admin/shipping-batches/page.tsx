@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Printer, Loader2, RefreshCw, History, Info, ChevronDown, AlertTriangle, Settings } from 'lucide-react'
+import { Printer, Loader2, RefreshCw, History, Info, ChevronDown, AlertTriangle, Settings, Truck } from 'lucide-react'
 import AdminHeader from '@/components/admin/AdminHeader'
 import { READY_MODES, READY_MODE_SQL_FILE, type ChangedOrder, type ReadyMode } from '@/lib/shippingBatches'
 import { CompanyChanges, SqlNote, openPrint } from './shared'
@@ -13,6 +13,8 @@ interface CompanyCard {
   slug: string
   name: string
   ready: number
+  /** «تم التحويل للشحن», label not printed yet. */
+  transferred: number
   unconfirmed: number
   changed: number
 }
@@ -72,12 +74,12 @@ export default function ShippingBatchesPage() {
 
   const nameOf = (slug: string) => data?.companies.find((c) => c.slug === slug)?.name ?? slug
 
-  async function printBatch(c: CompanyCard) {
+  async function printBatch(c: CompanyCard, transferred = false) {
     const include = !!withUnconfirmed[c.slug]
     setBusy(c.slug)
     try {
       const res = await fetch(
-        `/api/admin/shipping-batches/ready?company=${encodeURIComponent(c.slug)}${include ? '&include_unconfirmed=1' : ''}&t=${Date.now()}`,
+        `/api/admin/shipping-batches/ready?company=${encodeURIComponent(c.slug)}${transferred ? '&transferred=1' : include ? '&include_unconfirmed=1' : ''}&t=${Date.now()}`,
         { cache: 'no-store' }
       )
       const d = await res.json().catch(() => ({}))
@@ -172,7 +174,7 @@ export default function ShippingBatchesPage() {
               return (
                 <div
                   key={c.slug}
-                  className={`bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3 ${count === 0 ? 'opacity-70' : ''}`}
+                  className={`bg-surface-container-lowest rounded-2xl shadow-ambient p-5 flex flex-col gap-3 ${count + c.transferred === 0 ? 'opacity-70' : ''}`}
                 >
                   <h2 className="text-base font-arabic font-bold text-on-surface">{c.name}</h2>
 
@@ -194,6 +196,16 @@ export default function ShippingBatchesPage() {
                     <p className="text-center text-xs font-arabic text-secondary py-3 rounded-xl bg-surface-container">
                       لا يوجد طلبات جاهزة
                     </p>
+                  )}
+
+                  {c.transferred > 0 && (
+                    <button
+                      onClick={() => printBatch(c, true)}
+                      disabled={busy !== null}
+                      className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-orange-500 text-white text-sm font-arabic font-bold hover:bg-orange-600 transition disabled:opacity-50"
+                    >
+                      <Truck size={16} /> اطبع {c.transferred} طلب محوّل للشحن
+                    </button>
                   )}
 
                   {canInclude && (
@@ -394,6 +406,10 @@ function Guide() {
             <li>
               <b>وقت الإرسال:</b> اضغط «اطبع» على بطاقة الشركة، فتُجهَّز كل طلباتها الجاهزة التي لم تُطبع بعد. اطبع، ثم اضغط
               «الورق طلع تمام». عندها تُحفظ الدفعة برقم، وتصبح طلباتها «تم الشحن».
+            </li>
+            <li>
+              <b>ترسل الطلبات للشركة ليلاً وتطبعها في اليوم التالي؟</b> اضغط «تم التحويل للشحن» في صفحة الطباعة، فيصبح الطلب برتقالياً.
+              في اليوم التالي اضغط الزر البرتقالي على بطاقة الشركة، اطبع، ثم «الورق طلع تمام».
             </li>
             <li>
               <b>عدّلت طلباً بعد إرساله؟</b> (المبلغ، القطع، العنوان، الشركة، أو ألغيته) يظهر شريط أحمر أعلى الصفحة، ويظهر الطلب في «طلبات تغيّرت بعد إرسالها».

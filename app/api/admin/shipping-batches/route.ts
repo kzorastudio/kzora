@@ -4,7 +4,7 @@ import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as db, fetchAllRows } from '@/lib/supabase'
 import { can } from '@/lib/permissions'
 import { LOCAL_COMPANIES, companyOf, isMissingTable, isReadyOrder } from '@/lib/shippingBatches'
-import { loadChanges, getReadyMode, CHANGES_WINDOW_DAYS, type BatchRow } from '@/lib/shippingBatchesServer'
+import { loadChanges, getReadyMode, transferReady, CHANGES_WINDOW_DAYS, type BatchRow } from '@/lib/shippingBatchesServer'
 
 // ─── GET /api/admin/shipping-batches ─────────────────────────────────────────
 // Everything the «دفعات الشحن» page shows: one card per shipping company with
@@ -31,25 +31,27 @@ export async function GET(request: NextRequest) {
     // Unprinted, not yet shipped orders. A reservation (ghost order) is not
     // shippable until it is confirmed into a real order, so it is left out.
     const { mode, settable } = await getReadyMode()
-    const open = await fetchAllRows<{ id: string; status: string; shipping_company: string | null; delivery_type: string | null; is_reservation: boolean | null; created_by_admin_id: string | null }>(
+    const canTransfer = await transferReady()
+    const open = await fetchAllRows<{ id: string; transferred_at?: string | null; status: string; shipping_company: string | null; delivery_type: string | null; is_reservation: boolean | null; created_by_admin_id: string | null }>(
       (from, to) => db
         .from('orders')
-        .select('id, status, shipping_company, delivery_type, is_reservation, created_by_admin_id')
+        .select(`id, status, shipping_company, delivery_type, is_reservation, created_by_admin_id${canTransfer ? ', transferred_at' : ''}`)
         .eq('printed', false)
         .in('status', ['pending', 'confirmed'])
         .order('id')
-        .range(from, to)
+        .range(from, to) as any
     )
 
-    const counts = new Map<string, { ready: number; unconfirmed: number; changed: number }>()
+    const counts = new Map<string, { ready: number; transferred: number; unconfirmed: number; changed: number }>()
     const bump = (slug: string) => {
-      if (!counts.has(slug)) counts.set(slug, { ready: 0, unconfirmed: 0, changed: 0 })
+      if (!counts.has(slug)) counts.set(slug, { ready: 0, transferred: 0, unconfirmed: 0, changed: 0 })
       return counts.get(slug)!
     }
     for (const o of open) {
       if (o.is_reservation) continue
       const c = bump(companyOf(o))
-      if (isReadyOrder(o, mode)) c.ready++
+      if (o.transferred_at) c.transferred++
+      else if (isReadyOrder(o, mode)) c.ready++
       else c.unconfirmed++
     }
 
@@ -77,9 +79,9 @@ export async function GET(request: NextRequest) {
     // Any slug seen in orders but missing from the list still gets a card.
     counts.forEach((_, slug) => { if (!order.includes(slug)) order.push(slug) })
     const companies = order
-      .map((slug) => ({ slug, name: names.get(slug) ?? slug, ...(counts.get(slug) ?? { ready: 0, unconfirmed: 0, changed: 0 }) }))
+      .map((slug) => ({ slug, name: names.get(slug) ?? slug, ...(counts.get(slug) ?? { ready: 0, transferred: 0, unconfirmed: 0, changed: 0 }) }))
       // Pickup / unknown / inactive companies only when they have something.
-      .filter((c) => (methods ?? []).some((m) => m.slug === c.slug && m.is_active) || c.slug === 'delivery' || c.ready + c.unconfirmed + c.changed > 0)
+      .filter((c) => (methods ?? []).some((m) => m.slug === c.slug && m.is_active) || c.slug === 'delivery' || c.ready + c.transferred + c.unconfirmed + c.changed > 0)
 
     return NextResponse.json({
       ready,
