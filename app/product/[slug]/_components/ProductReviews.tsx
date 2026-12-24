@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { Star, MessageSquare, User, Send, StarHalf } from 'lucide-react'
 import { formatReviewDate } from '@/lib/utils'
 
@@ -57,12 +57,6 @@ export default function ProductReviews({ productId, initialReviews = [] }: Produ
       setIsLoading(false)
     }
   }
-
-  useEffect(() => {
-    if (productId && initialReviews.length === 0) {
-      fetchReviews()
-    }
-  }, [productId])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

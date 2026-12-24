@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase'
+import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { REVIEW_STATS_TAG } from '@/lib/reviewStats'
 
@@ -71,7 +71,7 @@ export async function POST(
         comment,
         is_published: true // Auto-publish for now
       })
-      .select()
+      .select('*, products(slug)')
       .single()
 
     if (error) {
@@ -82,8 +82,11 @@ export async function POST(
     // Store-wide rating and the public reviews page include this review now.
     revalidateTag(REVIEW_STATS_TAG)
     revalidatePath('/reviews')
+    // The product page carries its reviews, so show the new one on the next visit.
+    const { products: reviewed, ...saved } = review as Record<string, any>
+    if (reviewed?.slug) revalidatePath(`/product/${reviewed.slug}`)
 
-    return NextResponse.json({ review })
+    return NextResponse.json({ review: saved })
   } catch (err) {
     console.error('Review POST unexpected error:', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

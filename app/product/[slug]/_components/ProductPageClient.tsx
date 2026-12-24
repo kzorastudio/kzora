@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useCallback } from 'react'
+import React, { useCallback } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ProductGallery } from '@/components/product/ProductGallery'
@@ -46,9 +46,8 @@ export default function ProductPageClient({ product, settings, relatedProductsNo
     ? Number((initialReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / initialTotalReviews).toFixed(1))
     : 0
 
-  const [reviewsMetadata, setReviewsMetadata] = useState<{ totalReviews: number; averageRating: number } | null>(
-    initialTotalReviews > 0 ? { totalReviews: initialTotalReviews, averageRating: initialAvgRating } : null
-  )
+  // Counted from the reviews the page already carries, so no extra request is needed.
+  const reviewsMetadata = { totalReviews: initialTotalReviews, averageRating: initialAvgRating }
 
   React.useEffect(() => {
     // Increment view count
@@ -56,14 +55,6 @@ export default function ProductPageClient({ product, settings, relatedProductsNo
 
     // Meta Pixel + GA — تتبّع مشاهدة المنتج
     trackViewContent(product)
-
-    // Fetch review metadata
-    fetch(`/api/products/${product.id}/reviews`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.metadata) setReviewsMetadata(data.metadata)
-      })
-      .catch(() => {})
   }, [product.id])
 
   const hasDiscount = (product.discount_price_syp != null && product.discount_price_syp < product.price_syp) ||

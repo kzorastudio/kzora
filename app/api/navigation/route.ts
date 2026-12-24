@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
+import { refreshStoreNav } from '@/lib/storeNav'
 
 interface NavItem {
   id: string
@@ -60,9 +61,11 @@ export async function PUT(request: NextRequest) {
       if (error) throw error
     }
 
+    refreshStoreNav()
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error('Navigation PUT error:', err)
+    refreshStoreNav() // part of it may have been saved
     return NextResponse.json({ error: 'Failed to save navigation' }, { status: 500 })
   }
 }

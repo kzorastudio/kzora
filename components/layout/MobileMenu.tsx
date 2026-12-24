@@ -9,7 +9,8 @@ import { usePathname } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import type { Category } from '@/types'
+import type { NavCategory } from '@/lib/storeNavTypes'
+import { useStoreNav } from './StoreNavProvider'
 
 const NAV_LINKS = [
   { label: 'الرئيسية',     href: '/' },
@@ -31,8 +32,11 @@ interface MobileMenuProps {
 
 export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
   const pathname = usePathname()
-  const [categories, setCategories] = useState<Category[]>([])
-  const [loading, setLoading] = useState(true)
+  const storeNav = useStoreNav()
+  const [loadedCategories, setCategories] = useState<NavCategory[]>([])
+  const categories = storeNav?.categories ?? loadedCategories
+  const [loadingCategories, setLoading] = useState(true)
+  const loading = !storeNav && loadingCategories
 
   useEffect(() => {
     async function fetchCategories() {
@@ -49,10 +53,10 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
         setLoading(false)
       }
     }
-    if (isOpen) {
+    if (isOpen && !storeNav) {
       fetchCategories()
     }
-  }, [isOpen])
+  }, [isOpen, storeNav])
 
   useEffect(() => {
     if (!isOpen) return

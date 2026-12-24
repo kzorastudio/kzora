@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
 import { deleteImages, deleteImage } from '@/lib/cloudinary'
+import { refreshStoreNav } from '@/lib/storeNav'
 
 // ─── GET /api/categories/[id] ─────────────────────────────────────────────────
 // Public.
@@ -91,6 +92,8 @@ export async function PUT(
       console.error('Category update error:', error)
       return NextResponse.json({ error: 'Category not found or update failed' }, { status: 404 })
     }
+
+    refreshStoreNav()
 
     // 3. Delete old image from Cloudinary if changed or removed
     if (oldPublicId && oldPublicId !== (body.image_public_id ?? null)) {
@@ -194,6 +197,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Failed to delete category' }, { status: 500 })
     }
 
+    refreshStoreNav()
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error('Category DELETE [id] unexpected error:', err)

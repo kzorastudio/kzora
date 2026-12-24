@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as supabaseAdmin } from '@/lib/supabase'
 import { generateSlug } from '@/lib/utils'
+import { refreshStoreNav } from '@/lib/storeNav'
 
 // â”€â”€â”€ GET /api/categories â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function GET(_request: NextRequest) {
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to create category' }, { status: 500 })
     }
 
+    refreshStoreNav()
     return NextResponse.json({ category }, { status: 201 })
   } catch (err) {
     console.error('Categories POST unexpected error:', err)

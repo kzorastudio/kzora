@@ -4,7 +4,8 @@ import Image from 'next/image'
 import { cn } from '@/lib/utils'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
-import type { Category } from '@/types'
+import type { NavCategory } from '@/lib/storeNavTypes'
+import { useStoreNav } from './StoreNavProvider'
 import { useState, useEffect } from 'react'
 
 const QUICK_LINKS = [
@@ -71,9 +72,12 @@ const DEFAULT_CATEGORY_FALLBACK = [
 ]
 
 export function Footer() {
-  const [footerCategories, setFooterCategories] = useState<Category[]>([])
+  const storeNav = useStoreNav()
+  const [loadedCategories, setFooterCategories] = useState<NavCategory[]>([])
+  const footerCategories = storeNav?.footer ?? loadedCategories
 
   useEffect(() => {
+    if (storeNav) return // supplied by the layout, no request needed
     async function fetchFooterNav() {
       try {
         const { data, error } = await supabase
@@ -103,7 +107,7 @@ export function Footer() {
       }
     }
     fetchFooterNav()
-  }, [])
+  }, [storeNav])
 
   const categoryLinks = footerCategories.length > 0
     ? footerCategories.map(c => ({

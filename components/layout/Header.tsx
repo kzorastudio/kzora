@@ -9,10 +9,11 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { MobileMenu } from './MobileMenu'
+import { useStoreNav } from './StoreNavProvider'
 
 import { supabase } from '@/lib/supabase'
 import { trackSearch } from '@/lib/analytics'
-import type { Category } from '@/types'
+import type { NavCategory } from '@/lib/storeNavTypes'
 
 const FIXED_LINKS_START = [
   { label: 'الرئيسية',  href: '/' },
@@ -29,7 +30,9 @@ function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
-  const [popularCats, setPopularCats] = useState<{ name_ar: string; slug: string }[]>([])
+  const storeNav = useStoreNav()
+  const [loadedCats, setPopularCats] = useState<{ name_ar: string; slug: string }[]>([])
+  const popularCats = storeNav?.categories ?? loadedCats
   // Size shortcut: pick a category (or all), then tap a size that's in stock there
   const [sizeCat, setSizeCat] = useState('')
   const [sizes, setSizes] = useState<number[]>([])
@@ -40,7 +43,7 @@ function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
     setQuery('')
     setSizeCat('')
 
-    // Fetch some real categories for suggestions
+    // Fetch some real categories for suggestions (only when the layout couldn't supply them)
     async function fetchPopular() {
       const { data } = await supabase
         .from('categories')
@@ -49,7 +52,7 @@ function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
         .order('sort_order', { ascending: true })
       if (data) setPopularCats(data)
     }
-    fetchPopular()
+    if (!storeNav) fetchPopular()
 
     setTimeout(() => inputRef.current?.focus(), 60)
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -59,7 +62,7 @@ function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
       document.removeEventListener('keydown', handler)
       document.body.style.overflow = ''
     }
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, storeNav])
 
   useEffect(() => {
     if (!isOpen) return
@@ -222,7 +225,9 @@ export function Header() {
   const [scrolled,    setScrolled]    = useState(false)
   const [searchOpen,  setSearchOpen]  = useState(false)
   const [mobileOpen,  setMobileOpen]  = useState(false)
-  const [navCategories, setNavCategories] = useState<Category[]>([])
+  const storeNav = useStoreNav()
+  const [loadedNav, setNavCategories] = useState<NavCategory[]>([])
+  const navCategories = storeNav?.header ?? loadedNav
   const [mounted,     setMounted]     = useState(false)
 
   // The cart lives in localStorage, which the server can't see — show the badge
@@ -231,6 +236,7 @@ export function Header() {
   const itemCount = mounted ? storedItemCount : 0
 
   useEffect(() => {
+    if (storeNav) return // supplied by the layout, no request needed
     async function fetchNav() {
       try {
         const { data, error } = await supabase
@@ -259,7 +265,7 @@ export function Header() {
       }
     }
     fetchNav()
-  }, [])
+  }, [storeNav])
 
   const NAV_LINKS = [
     ...FIXED_LINKS_START,

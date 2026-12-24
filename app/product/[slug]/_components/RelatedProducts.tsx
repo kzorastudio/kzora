@@ -3,8 +3,8 @@ import type { ProductFull } from '@/types'
 import RelatedProductsClient from './RelatedProductsClient'
 
 interface Props {
-  categorySlug: string
-  excludeId:    string
+  categoryId: string
+  excludeId:  string
   /** The product being viewed — suggestions are ranked by similarity to it. */
   basePriceSyp: number
   baseMoldType: 'chinese' | 'normal' | 'wide' | null
@@ -14,6 +14,9 @@ interface Props {
 // something to choose from, small enough to stay a cheap single query.
 const CANDIDATE_LIMIT = 40
 const DISPLAY_LIMIT = 8
+
+/** The few columns the ranking needs. */
+type Candidate = Pick<ProductFull, 'id' | 'price_syp' | 'discount_price_syp' | 'mold_type' | 'view_count' | 'stock_status'>
 
 /** Effective price: discount price when set, otherwise the base price. */
 const effectivePrice = (p: { price_syp: number; discount_price_syp: number | null }): number =>
@@ -28,7 +31,7 @@ const effectivePrice = (p: { price_syp: number; discount_price_syp: number | nul
  *   low stock           -10
  *   out of stock       -100   — sinks below everything, but stays reachable
  */
-function scoreOf(p: ProductFull, basePriceSyp: number, baseMoldType: string | null): number {
+function scoreOf(p: Candidate, basePriceSyp: number, baseMoldType: string | null): number {
   let score = 0
 
   // Price proximity. Both prices must be real for the comparison to mean
@@ -55,27 +58,39 @@ function scoreOf(p: ProductFull, basePriceSyp: number, baseMoldType: string | nu
 }
 
 async function fetchRelated(
-  categorySlug: string,
+  categoryId: string,
   excludeId: string,
   basePriceSyp: number,
   baseMoldType: 'chinese' | 'normal' | 'wide' | null
 ): Promise<ProductFull[]> {
-  const { data: cat } = await supabase
-    .from('categories')
-    .select('id')
-    .eq('slug', categorySlug)
-    .maybeSingle()
+  // Rank on a few columns first, then load full details for the shown products only:
+  // full details of every candidate were most of the data a product page loaded.
+  // One extra row stands in for the viewed product, so the same cached answer
+  // serves every product of the category.
+  const { data: rows, error: rankError } = await supabase
+    .from('products')
+    .select('id, price_syp, discount_price_syp, mold_type, view_count, stock_status')
+    .eq('is_published', true)
+    .eq('category_id', categoryId)
+    .order('created_at', { ascending: false })
+    .limit(CANDIDATE_LIMIT + 1)
 
-  if (!cat) return []
+  if (rankError || !rows) return []
+
+  const ids = (rows as Candidate[])
+    .filter((p) => p.id !== excludeId)
+    .slice(0, CANDIDATE_LIMIT)
+    .sort((a, b) => scoreOf(b, basePriceSyp, baseMoldType) - scoreOf(a, basePriceSyp, baseMoldType))
+    .slice(0, DISPLAY_LIMIT)
+    .map((p) => p.id)
+
+  if (ids.length === 0) return []
 
   const { data, error } = await supabase
     .from('products')
     .select(`*, product_images (*), product_colors (*), product_sizes (*), product_tags (*), product_variants (*), categories (*)`)
     .eq('is_published', true)
-    .eq('category_id', cat.id)
-    .neq('id', excludeId)
-    .order('created_at', { ascending: false })
-    .limit(CANDIDATE_LIMIT)
+    .in('id', ids)
 
   if (error || !data) return []
 
@@ -89,15 +104,12 @@ async function fetchRelated(
     variants: p.product_variants ?? [],
   })) as ProductFull[]
 
-  // Rank by similarity, then take the top slice. Sorting a copy keeps this
-  // independent of the order the query happened to return.
-  return [...mapped]
-    .sort((a, b) => scoreOf(b, basePriceSyp, baseMoldType) - scoreOf(a, basePriceSyp, baseMoldType))
-    .slice(0, DISPLAY_LIMIT)
+  // The database returns them in any order — put them back in ranked order.
+  return mapped.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
 }
 
-export default async function RelatedProducts({ categorySlug, excludeId, basePriceSyp, baseMoldType }: Props) {
-  const products = await fetchRelated(categorySlug, excludeId, basePriceSyp, baseMoldType)
+export default async function RelatedProducts({ categoryId, excludeId, basePriceSyp, baseMoldType }: Props) {
+  const products = await fetchRelated(categoryId, excludeId, basePriceSyp, baseMoldType)
   if (products.length === 0) return null
 
   return <RelatedProductsClient products={products} />

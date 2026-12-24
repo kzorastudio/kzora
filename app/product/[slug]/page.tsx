@@ -249,7 +249,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
         relatedProductsNode={
           product.category ? (
             <RelatedProducts
-              categorySlug={product.category.slug}
+              categoryId={product.category.id}
               excludeId={product.id}
               basePriceSyp={
                 product.discount_price_syp && product.discount_price_syp > 0

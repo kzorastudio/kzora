@@ -11,7 +11,7 @@ import { CartItem } from './CartItem'
 import { CartSummary } from './CartSummary'
 import { CouponInput } from './CouponInput'
 import { useState } from 'react'
-import type { HomepageSettings } from '@/types'
+import { useStoreNav } from '@/components/layout/StoreNavProvider'
 
 interface CartDrawerProps {
   className?: string
@@ -25,14 +25,19 @@ export function CartDrawer({ className }: CartDrawerProps) {
   const [discountSyp, setDiscountSyp] = useState(0)
   const [discountUsd, setDiscountUsd] = useState(0)
   const [couponCode, setCouponCode] = useState<string | undefined>()
-  const [settings, setSettings] = useState<HomepageSettings | null>(null)
+  const storeNav = useStoreNav()
+  const [liveCouponsEnabled, setLiveCouponsEnabled] = useState<boolean | null>(null)
+  const couponsEnabled = liveCouponsEnabled ?? storeNav?.couponsEnabled ?? true
 
+  // The layout supplies the discount-code switch; check it again when the cart is
+  // opened rather than on every page view.
   useEffect(() => {
+    if (!isOpen) return
     fetch('/api/homepage/settings')
       .then(r => r.json())
-      .then(d => setSettings(d.settings))
+      .then(d => { if (d.settings) setLiveCouponsEnabled(d.settings.coupons_enabled !== false) })
       .catch(() => {})
-  }, [])
+  }, [isOpen])
 
   const count = itemCount()
   const isEmpty = items.length === 0
@@ -180,7 +185,7 @@ export function CartDrawer({ className }: CartDrawerProps) {
                 {/* Footer */}
                 <div className="shrink-0 px-5 pb-6 pt-3 space-y-4 bg-surface-container-lowest">
                   {/* Coupon input — hidden when the store owner has switched discount codes off */}
-                  {settings?.coupons_enabled !== false && (
+                  {couponsEnabled && (
                     <CouponInput
                       onApply={handleCouponApply}
                       onRemove={handleCouponRemove}

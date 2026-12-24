@@ -19,6 +19,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, skipped: 'bot' })
     }
 
+    // One request: the database skips the same session+path within 30 seconds.
+    const { data: recorded, error: rpcError } = await supabaseAdmin.rpc('record_visit', {
+      p_session: sessionId,
+      p_path: path,
+      p_agent: ua,
+    })
+    if (!rpcError) {
+      return NextResponse.json(recorded ? { success: true, recorded: true } : { success: true, skipped: 'cooldown' })
+    }
+    if (rpcError.code !== 'PGRST202') {
+      console.error('Analytics insert error:', rpcError.message, rpcError.details, rpcError.hint)
+      return NextResponse.json({ success: false, error: rpcError.message }, { status: 500 })
+    }
+
+    // PGRST202 = supabase/add_single_request_counters.sql hasn't been run: check, then insert.
     // Cooldown check: Don't record same session+path in last 30 seconds
     const cooldownTime = new Date(Date.now() - 30 * 1000).toISOString()
     const { data: recent } = await supabaseAdmin
