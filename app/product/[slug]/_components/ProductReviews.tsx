@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Star, MessageSquare, User, Send, StarHalf } from 'lucide-react'
 import { formatReviewDate } from '@/lib/utils'
 
@@ -28,6 +29,7 @@ export default function ProductReviews({ productId, initialReviews = [] }: Produ
     ? Number((initialReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / initialTotal).toFixed(1))
     : 0
 
+  const router = useRouter()
   const [reviews, setReviews] = useState<Review[]>(initialReviews)
   const [metadata, setMetadata] = useState<Metadata>({ totalReviews: initialTotal, averageRating: initialAvg })
   const [isLoading, setIsLoading] = useState(false)
@@ -83,6 +85,8 @@ export default function ProductReviews({ productId, initialReviews = [] }: Produ
       
       // Refresh reviews
       await fetchReviews()
+      // Drop the browser's saved copy of this page, so coming back to it shows the review too.
+      router.refresh()
       
       setTimeout(() => setShowSuccess(false), 5000)
     } catch (err: any) {
