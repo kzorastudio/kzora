@@ -1,9 +1,11 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { ChevronDown, ClipboardCheck, History, Info, Loader2, RefreshCw } from 'lucide-react'
 import AdminHeader from '@/components/admin/AdminHeader'
+import { mediaUrl } from '@/lib/cloudinaryUrl'
 import { formatBatchDate } from '@/lib/shippingBatches'
 import {
   INVENTORY_SQL_FILE,
@@ -17,7 +19,7 @@ import {
 interface Overview {
   ready: boolean
   categories: { id: string; name: string }[]
-  products: { id: string; name: string; category_id: string | null; is_published: boolean }[]
+  products: { id: string; name: string; category_id: string | null; is_published: boolean; image: string | null }[]
   history: CountHistoryRow[]
 }
 
@@ -120,6 +122,8 @@ export default function InventoryPage() {
     const list = (data?.products ?? []).filter((p) => !category || category === ALL || p.category_id === category)
     return sort === 'oldest' ? list.reverse() : list
   }, [data, category, sort])
+
+  const pickedProduct = product ? data?.products.find((p) => p.id === product) : undefined
 
   const sheetProducts = useMemo(() => {
     const list = sheet?.products ?? []
@@ -340,16 +344,19 @@ export default function InventoryPage() {
               </label>
               <label className="flex flex-col gap-1 text-xs font-arabic text-secondary">
                 المنتج
-                <select
-                  value={product}
-                  onChange={(e) => setProduct(e.target.value)}
-                  className="px-3 py-2.5 rounded-xl bg-surface-container text-sm text-on-surface outline-none"
-                >
-                  <option value="">{category ? 'كل منتجات القسم' : 'أو اختر منتجاً واحداً'}</option>
-                  {productsInCategory.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}{p.is_published ? '' : ' (مخفي)'}</option>
-                  ))}
-                </select>
+                <span className="flex items-center gap-2">
+                  {pickedProduct && <ProductThumb image={pickedProduct.image} name={pickedProduct.name} />}
+                  <select
+                    value={product}
+                    onChange={(e) => setProduct(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-surface-container text-sm text-on-surface outline-none"
+                  >
+                    <option value="">{category ? 'كل منتجات القسم' : 'أو اختر منتجاً واحداً'}</option>
+                    {productsInCategory.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}{p.is_published ? '' : ' (مخفي)'}</option>
+                    ))}
+                  </select>
+                </span>
               </label>
               <button
                 onClick={showSheet}
@@ -625,6 +632,20 @@ function Guide() {
   )
 }
 
+/** The model's photo beside its name, so the right shoe is counted. */
+function ProductThumb({ image, name, large }: { image: string | null; name: string; large?: boolean }) {
+  const px = large ? 80 : 44
+  return (
+    <span
+      className={`${large ? 'h-20 w-20' : 'h-11 w-11'} shrink-0 rounded-xl overflow-hidden bg-surface-container flex items-center justify-center`}
+    >
+      {image
+        ? <Image src={mediaUrl(image)} alt={name} width={px} height={px} className="h-full w-full object-cover" />
+        : <span className="text-xs text-secondary">—</span>}
+    </span>
+  )
+}
+
 function ResultBadge({ diff }: { diff: number }) {
   if (diff === 0) return <span className="text-green-700 font-bold whitespace-nowrap">✅ مطابق</span>
   if (diff < 0) return <span className="inline-block whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-bold bg-red-50 text-red-700 border border-red-200">❌ ينقص {-diff}</span>
@@ -646,7 +667,12 @@ function ProductCountCard({
 
   return (
     <div className="bg-surface-container-lowest rounded-2xl shadow-ambient p-4 md:p-5 flex flex-col gap-3">
-      <h3 className="text-sm font-arabic font-bold text-on-surface" dir="auto">{product.name}</h3>
+      <div className="flex items-center gap-3">
+        <ProductThumb image={product.image} name={product.name} large />
+        <h3 className="flex-1 min-w-0 text-sm font-arabic font-bold text-on-surface">
+          <bdi>{product.name}</bdi>
+        </h3>
+      </div>
 
       {product.variants.length === 0 ? (
         <p className="text-xs font-arabic text-secondary">هذا المنتج بلا ألوان ومقاسات في المخزون، فلا يُجرد هنا.</p>

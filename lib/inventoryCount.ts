@@ -66,6 +66,8 @@ export interface CountProduct {
   id: string
   name: string
   category_id: string | null
+  /** Main photo, or null when the product has none. */
+  image: string | null
   variants: CountVariant[]
   /** Pending pieces of this product whose colour/size matches no variant. */
   unmatched: { color: string; size: number; quantity: number; order_number: string }[]

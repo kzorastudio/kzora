@@ -130,6 +130,35 @@ export async function loadVariantsById(variantIds: string[]): Promise<VariantRow
   return out
 }
 
+/**
+ * The main photo of each product (else its first one). Only a visual aid: if it
+ * cannot be read the count must still work, so an error gives no photos.
+ */
+export async function loadMainImages(productIds: string[]): Promise<Map<string, string>> {
+  type ImageRow = { product_id: string; url: string; is_main: boolean | null; display_order: number | null }
+  const best = new Map<string, ImageRow>()
+  const rank = (r: ImageRow) => (r.is_main ? -1 : r.display_order ?? 0)
+  try {
+    for (const ids of chunks(productIds)) {
+      const rows = await fetchAllRows<ImageRow>(
+        (from, to) => db
+          .from('product_images')
+          .select('product_id, url, is_main, display_order')
+          .in('product_id', ids)
+          .order('id')
+          .range(from, to)
+      )
+      for (const r of rows) {
+        const cur = best.get(r.product_id)
+        if (r.url && (!cur || rank(r) < rank(cur))) best.set(r.product_id, r)
+      }
+    }
+  } catch (err) {
+    console.error('[inventory] images error:', err)
+  }
+  return new Map(Array.from(best, ([id, r]) => [id, r.url]))
+}
+
 /** Pending pieces per variant key. */
 export function pendingByKey(pieces: PendingPiece[]): Map<string, { qty: number; orders: Set<string> }> {
   const map = new Map<string, { qty: number; orders: Set<string> }>()
@@ -152,8 +181,10 @@ export async function buildCountSheet(products: { id: string; name: string; cate
   // counted in pending while its deduction is not yet in the website number, so
   // expected can only come out one piece high, never silently low. The approve
   // step re-checks everything anyway.
+  const imagesPromise = loadMainImages(ids) // never rejects
   const variants = await loadVariants(ids)
   const pieces = await loadPendingPieces(ids)
+  const images = await imagesPromise
   const pending = pendingByKey(pieces)
 
   const byProduct = new Map<string, VariantRow[]>()
@@ -187,7 +218,7 @@ export async function buildCountSheet(products: { id: string; name: string; cate
       .filter((x) => x.product_id === p.id && !known.has(x.key))
       .map((x) => ({ color: x.color, size: x.size, quantity: x.quantity, order_number: x.order_number }))
 
-    return { id: p.id, name: p.name.trim(), category_id: p.category_id, variants: vs, unmatched }
+    return { id: p.id, name: p.name.trim(), category_id: p.category_id, image: images.get(p.id) ?? null, variants: vs, unmatched }
   })
 
   return { products: sheet, loaded_at }

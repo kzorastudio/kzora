@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeApi } from '@/lib/adminGuard'
 import { supabaseAdminLive as db, fetchAllRows } from '@/lib/supabase'
+import { loadMainImages } from '@/lib/inventoryCountServer'
 import { isMissingTable, type CountHistoryRow } from '@/lib/inventoryCount'
 
 // ─── GET /api/admin/inventory ────────────────────────────────────────────────
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
         .range(from, to)
     )
 
+    const images = await loadMainImages(products.map((p) => p.id))
+
     const { data: history, error } = await db
       .from('inventory_counts')
       .select('id, scope_label, product_count, variant_count, total_expected, total_counted, total_short, total_over, note, counted_by_name, created_at')
@@ -37,7 +40,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       ready,
       categories: (categories ?? []).map((c) => ({ id: c.id, name: (c.name_ar || '').trim() })),
-      products: products.map((p) => ({ id: p.id, name: p.name.trim(), category_id: p.category_id, is_published: p.is_published !== false })),
+      products: products.map((p) => ({ id: p.id, name: p.name.trim(), category_id: p.category_id, is_published: p.is_published !== false, image: images.get(p.id) ?? null })),
       history: ready ? ((history ?? []) as CountHistoryRow[]) : [],
     })
   } catch (err) {
