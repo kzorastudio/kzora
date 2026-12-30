@@ -14,6 +14,7 @@ import { useSession } from 'next-auth/react'
 import { isOwnOrdersOnly } from '@/lib/permissions'
 import { loadShippingNames, resolveShippingName, useShippingNames } from '@/lib/shippingNames'
 import { isPickupOrder } from '@/lib/pickup'
+import { copyDiscountLine, copyNotesLine } from '@/lib/orderCopyLines'
 
 const SHIPPING_DISPLAY: Record<string, string> = {
   karam:   'كرم',
@@ -131,6 +132,7 @@ export default function OrderTable({
     }
 
     if (!isEmployee) {
+      lines.push(copyDiscountLine(pick(order.discount_amount_syp, order.discount_amount_usd), cur))
       if (isAleppo) {
         // Aleppo: keep the original simple format (total includes delivery).
         const totalStr = formatPrice(pick(order.total_syp, order.total_usd), cur)
@@ -144,6 +146,7 @@ export default function OrderTable({
       if (order.payment_method === 'sham_cash') lines.push('مدفوع مسبقاً (شام كاش) — المطلوب تحصيله: 0')
     }
 
+    lines.push(copyNotesLine(order.notes))
     lines.push(`الحالة: ${statusLabel}`)
     lines.push(`التاريخ: ${formatDate(order.created_at)}`)
 

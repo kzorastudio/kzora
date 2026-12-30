@@ -5,6 +5,7 @@ import { Copy, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import type { Order, OrderItem } from '@/types'
 import { resolveShippingName, ORDER_STATUS_LABELS, formatDate, formatCurrency, toArabicNumerals } from '@/lib/utils'
+import { copyDiscountLine, copyNotesLine } from '@/lib/orderCopyLines'
 
 type OrderWithItems = Order & { items?: OrderItem[] }
 
@@ -67,6 +68,7 @@ export default function CopyOrderButton({ order, shippingMethods, className }: P
       })
     }
 
+    lines.push(copyDiscountLine(pick(order.discount_amount_syp, order.discount_amount_usd), cur))
     if (isAleppo) {
       const formattedTotal = cur === 'USD'
         ? formatCurrency(order.total_usd, 'USD')
@@ -79,6 +81,7 @@ export default function CopyOrderButton({ order, shippingMethods, className }: P
     }
     if (order.payment_method === 'sham_cash') lines.push('مدفوع مسبقاً (شام كاش) — المطلوب تحصيله: 0')
 
+    lines.push(copyNotesLine(order.notes))
     lines.push(`الحالة: ${statusLabel}`)
     lines.push(`التاريخ: ${formatDate(order.created_at)}`)
 

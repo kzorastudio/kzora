@@ -11,6 +11,7 @@ import { formatCurrency, cn, resolveShippingName, ORDER_STATUS_LABELS, formatDat
 import type { Currency, HomepageSettings } from '@/types'
 import { PICKUP_SLUG, isPickupEnabled, pickupLocation } from '@/lib/pickup'
 import { mediaUrl } from '@/lib/cloudinaryUrl'
+import { copyDiscountLine, copyNotesLine } from '@/lib/orderCopyLines'
 
 interface PickerProduct {
   id: string
@@ -564,6 +565,7 @@ export default function NewStaffOrderPage() {
         })
       }
 
+      msgLines.push(copyDiscountLine(multiItemDiscount, currency))
       if (isAleppoOrder) {
         const formattedTotal = isUSD
           ? formatCurrency(total, 'USD')
@@ -574,6 +576,7 @@ export default function NewStaffOrderPage() {
         msgLines.push(`الإجمالي بدون الشحن: ${formatCurrency(totalWithoutShipping, currency)}`)
       }
 
+      msgLines.push(copyNotesLine(notes))
       msgLines.push(`الحالة: ${ORDER_STATUS_LABELS['pending']}`)
       msgLines.push(`التاريخ: ${formatDate(new Date().toISOString())}`)
 
