@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { formatCurrency, getDiscountPercent, visibleTags } from '@/lib/utils'
+import { swatchStyle } from '@/lib/swatch'
 import { optimizeCloudinaryUrl } from '@/lib/cloudinaryUrl'
 import { useCurrencyStore } from '@/store/currencyStore'
 import { useCartStore } from '@/store/cartStore'
@@ -429,9 +430,9 @@ export function ProductCard({ product, className, filterUnavailableLabel, forced
                         ? 'ring-2 ring-[#785600] ring-offset-1'
                         : hoveredColor === color.name_ar
                         ? 'ring-2 ring-[#785600] ring-offset-1 scale-110'
-                        : 'ring-1 ring-black/25 hover:ring-[#785600]/50'
+                        : 'ring-1 ring-[#8f8f8f]/60 hover:ring-[#785600]/50'
                     )}
-                    style={{ backgroundColor: color.hex_code }}
+                    style={swatchStyle(color.hex_code)}
                   />
                 ))}
                 {!forcedColor && displayedColors.length > 5 && (

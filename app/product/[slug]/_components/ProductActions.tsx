@@ -5,6 +5,7 @@ import { ShoppingBag, Minus, Plus, Gift, BadgePercent, ChevronLeft } from 'lucid
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { formatPrice, formatCurrency, getDiscountPercent } from '@/lib/utils'
+import { swatchStyle } from '@/lib/swatch'
 import { useCurrencyStore } from '@/store/currencyStore'
 import { useCartStore } from '@/store/cartStore'
 import type { ProductFull, ProductColor, CartItem, HomepageSettings } from '@/types'
@@ -434,7 +435,7 @@ export default function ProductActions({ product, settings, activeColorName, ini
                         : 'ring-1 ring-black/40 ring-offset-2 hover:ring-[#785600]',
                       !available && 'opacity-25 cursor-not-allowed grayscale scale-90'
                     )}
-                    style={{ backgroundColor: color.hex_code }}
+                    style={swatchStyle(color.hex_code)}
                   />
                   {!available && (
                     <div className="absolute inset-0 pointer-events-none flex items-center justify-center">

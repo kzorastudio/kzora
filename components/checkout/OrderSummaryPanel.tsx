@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { cn, formatPrice, formatCurrency } from '@/lib/utils'
+import { swatchStyle } from '@/lib/swatch'
 import { Trash2, Plus, Minus } from 'lucide-react'
 import { useCartStore } from '@/store/cartStore'
 import type { CartItem, Currency } from '@/types'
@@ -124,8 +125,8 @@ export default function OrderSummaryPanel({
                         {item.color}
                         {item.color_hex && (
                           <span
-                            className="inline-block w-2.5 h-2.5 rounded-full ring-1 ring-black/10"
-                            style={{ backgroundColor: item.color_hex }}
+                            className="inline-block w-2.5 h-2.5 rounded-full ring-1 ring-[#8f8f8f]/25"
+                            style={swatchStyle(item.color_hex)}
                           />
                         )}
                       </span>

@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/utils'
+import { swatchStyle } from '@/lib/swatch'
 import { useCartStore } from '@/store/cartStore'
 import { useCurrencyStore } from '@/store/currencyStore'
 import type { CartItem as CartItemType } from '@/types'
@@ -77,8 +78,8 @@ export function CartItem({ item, className }: CartItemProps) {
             <span className="inline-flex items-center gap-1 text-xs font-brand text-secondary">
               {item.color_hex && (
                 <span
-                  className="w-3 h-3 rounded-full ring-1 ring-black/10 shrink-0"
-                  style={{ backgroundColor: item.color_hex }}
+                  className="w-3 h-3 rounded-full ring-1 ring-[#8f8f8f]/25 shrink-0"
+                  style={swatchStyle(item.color_hex)}
                 />
               )}
               {item.color}

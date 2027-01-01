@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { swatchStyle } from '@/lib/swatch'
 import type { ProductColor } from '@/types'
 
 interface ColorSelectorProps {
@@ -40,10 +41,10 @@ export function ColorSelector({
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
                 isSelected
                   ? 'ring-2 ring-primary ring-offset-2 scale-110'
-                  : 'hover:scale-105 ring-1 ring-black/25',
+                  : 'hover:scale-105 ring-1 ring-[#8f8f8f]/60',
                 !color.is_available && 'opacity-25 cursor-not-allowed scale-90 grayscale ring-0'
               )}
-              style={{ backgroundColor: color.hex_code }}
+              style={swatchStyle(color.hex_code)}
             />
             
             {!color.is_available && (
